@@ -161,6 +161,20 @@ Import pyprobables and setup a Quotient Filter
     qf.check('google.com')  # should return True
 
 
+Import pyprobables and setup a Counting Quotient Filter
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. code:: python
+
+    from probables import CountingQuotientFilter
+    cqf = CountingQuotientFilter(quotient=20)
+    cqf.add('google.com')  # should return 1
+    cqf.add('google.com', 1000)  # add 1000 at once; should return 1001
+    cqf.check('google.com')  # should return 1001
+    cqf.remove('google.com', 500)  # should return 501
+    cqf.check('facebook.com')  # should return 0
+
+
 Supplying a pre-defined, alternative hashing strategies
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

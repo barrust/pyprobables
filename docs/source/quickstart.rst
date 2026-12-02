@@ -366,7 +366,7 @@ Import, Initialize, and Train
     >>> with open('war_and_peace.txt', 'r') as fp:
     >>>     for line in fp:
     >>>         for word in line.split():
-    >>>             blm.add(word.lower())  # add each word to the bloom filter!
+    >>>             qf.add(word.lower())  # add each word to the quotient filter!
 
 
 Query the Quotient Filter
@@ -376,6 +376,47 @@ Query the Quotient Filter
     >>> words_to_check = ['borzoi', 'diametrically', 'fleches', 'rain', 'foo']
     >>> for word in words_to_check:
     >>>     print(qf.check(word))  # prints: True, True, True, True, False
+
+
+Counting Quotient Filters
+-------------------------
+
+Counting Quotient Filters count how many times each element was added, like a
+Counting Bloom Filter, and removing an element subtracts from its count. Each
+count is stored in the filter's slots after its element, so an element added a
+million times takes a few slots, not a million. They are based on the
+`counting quotient filter <https://doi.org/10.1145/3035918.3035963>`__ of
+Pandey et al.
+
+Import, Initialize, and Train
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code:: python3
+
+    >>> from probables import CountingQuotientFilter
+    >>> cqf = CountingQuotientFilter(quotient=22)
+    >>> with open('war_and_peace.txt', 'r') as fp:
+    >>>     for line in fp:
+    >>>         for word in line.split():
+    >>>             cqf.add(word.lower())  # count each word
+
+Query the Counting Quotient Filter
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code:: python3
+
+    >>> cqf.check('borzoi')  # how many times it was added; 0 if never
+    >>> 'borzoi' in cqf  # True if it was added at least once
+    >>> cqf.remove('borzoi')  # subtract one; returns the new count
+    >>> len(cqf), cqf.unique_elements  # all the adds, and the distinct words
+
+Add or remove many at once, and merge filters (counts are added):
+
+.. code:: python3
+
+    >>> cqf.add('napoleon', 50)  # returns the new count
+    >>> other = CountingQuotientFilter(quotient=20)
+    >>> other.add('napoleon', 10)
+    >>> cqf.merge(other)
+    >>> cqf.check('napoleon')  # 60 more than before
 
 Custom Hashing Functions
 ----------------------------------
