@@ -645,8 +645,10 @@ class BloomFilterOnDisk(BloomFilter):
         Note:
             Only exported if the filename is not the original filename"""
         self.__update()
-        if file and Path(file) != self._filepath:
-            copyfile(self._filepath, str(file))
+        if file:
+            file = resolve_path(file)
+            if file != self._filepath:
+                copyfile(self._filepath, file)
         # otherwise, nothing to do!
 
     def _load(self, file: str | Path, hash_function: HashFuncT | None = None):  # type: ignore
