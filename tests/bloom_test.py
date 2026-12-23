@@ -6,7 +6,8 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -576,6 +577,41 @@ class TestBloomFilter(unittest.TestCase):
 
 class TestBloomFilterOnDisk(unittest.TestCase):
     """Test the Bloom Filter on disk implementation"""
+
+    def test_bfod_export_own_file_relative(self):
+        """test exporting to the filter's own file given as a relative path"""
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+
+        blm = BloomFilterOnDisk("own.blm", est_elements=10, false_positive_rate=0.05)
+        self.addCleanup(blm.close)
+        blm.add("this is a test")
+        blm.export("own.blm")
+        blm.export(Path("./own.blm"))
+        blm.close()
+
+        self.assertEqual(os.listdir(tmp.name), ["own.blm"])
+        reopened = BloomFilterOnDisk("own.blm")
+        self.addCleanup(reopened.close)
+        self.assertTrue(reopened.check("this is a test"))
+
+    def test_bfod_export_expands_user(self):
+        """test exporting to a path in the home directory"""
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+
+        blm = BloomFilterOnDisk(home / "own.blm", est_elements=10, false_positive_rate=0.05)
+        self.addCleanup(blm.close)
+        blm.add("this is a test")
+        with mock.patch.dict(os.environ, {"HOME": tmp.name, "USERPROFILE": tmp.name}):
+            blm.export("~/copy.blm")
+
+        copy = BloomFilterOnDisk(home / "copy.blm")
+        self.addCleanup(copy.close)
+        self.assertTrue(copy.check("this is a test"))
 
     def test_bfod_init(self):
         """test the initalization of the on disk version"""
