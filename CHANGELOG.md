@@ -1,6 +1,6 @@
 # PyProbables Changelog
 
-### Version 0.7.2 (unreleased)
+### Version 0.7.2
 
 * `HyperLogLog` and `HyperLogLogPlusPlus`; see [#150](https://github.com/barrust/pyprobables/pull/150)
   * Add `HyperLogLog` and `HyperLogLogPlusPlus` (bias correction and optional sparse mode) with merge, export, and load
