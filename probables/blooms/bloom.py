@@ -312,7 +312,7 @@ class BloomFilter:
         data = ("  " + line for line in wrap(", ".join(f"0x{e:02x}" for e in bytearray.fromhex(self.export_hex())), 80))
         bloom_type = "standard BloomFilter" if self._type in ["regular", "regular-on-disk"] else "CountingBloomFilter"
 
-        with open(filename, "w", encoding="utf-8") as file:
+        with open(resolve_path(filename), "w", encoding="utf-8") as file:
             print(f"/* BloomFilter Export of a {bloom_type} */", file=file)
             print("#include <inttypes.h>", file=file)
             print("const uint64_t estimated_elements = ", self.estimated_elements, ";", sep="", file=file)
