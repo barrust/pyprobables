@@ -17,6 +17,7 @@
   * `expansion_rate` must be a whole number greater than 1 (`InitializationError` from the constructor, `ValueError` from the setter); `fingerprint_size` can only be changed on an empty filter
   * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are deprecated, since they do not change the filter
   * `hash_function` must return a 64-bit hash for `error_rate` to hold
+  * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
 
 ### Version 0.7.2
 

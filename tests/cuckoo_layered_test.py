@@ -331,6 +331,15 @@ class TestCuckooExport(unittest.TestCase):
         self.assertRaises(InitializationError, CuckooFilter.frombytes, bytes(CountingCuckooFilter(capacity=10)))
         self.assertRaises(InitializationError, CuckooFilter.frombytes, data, error_rate=0.5)
 
+    def test_max_swaps_limit(self):
+        """max_swaps above the limit raises, from the constructor and from an export"""
+        self.assertRaises(InitializationError, CuckooFilter, max_swaps=100_001)
+        self.assertEqual(100_000, CuckooFilter(capacity=10, max_swaps=100_000).max_swaps)
+        header = list(CuckooFilter._HEADER.unpack_from(bytes(CuckooFilter(capacity=10))))
+        header[4] = 0xFFFFFFFF  # max_swaps
+        data = CuckooFilter._HEADER.pack(*header) + bytes(CuckooFilter(capacity=10))[CuckooFilter._HEADER.size :]
+        self.assertRaises(InitializationError, CuckooFilter.frombytes, data)
+
     def test_fingerprint_too_wide(self):
         """a stored fingerprint wider than its table raises"""
         layer = CuckooLayer(capacity=1, bucket_size=1, fingerprint_bits=9)
