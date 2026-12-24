@@ -1,5 +1,10 @@
 # PyProbables Changelog
 
+### Version 0.8.0 (unreleased)
+
+***Breaking Changes***
+* `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
+
 ### Version 0.7.2
 
 * `HyperLogLog` and `HyperLogLogPlusPlus`; see [#150](https://github.com/barrust/pyprobables/pull/150)
