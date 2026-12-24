@@ -95,17 +95,17 @@ class MMap:
 
     @property
     def closed(self) -> bool:
-        """Is the MMap closed"""
+        """bool: True if the MMap is closed"""
         return self._closed
 
     @property
     def map(self) -> mmap.mmap:
-        """Return a pointer to the mmap"""
+        """mmap.mmap: The memory map"""
         return self.__m
 
     @property
     def path(self) -> Path:
-        """Return the path to the mmap'd file"""
+        """Path: The path to the memory-mapped file"""
         return self.__p
 
     def close(self) -> None:
@@ -143,17 +143,17 @@ class Bitarray:
 
     @property
     def size_bytes(self) -> int:
-        """The size of the bitarray in bytes"""
+        """int: The size of the bitarray in bytes"""
         return self._size_bytes
 
     @property
     def size(self) -> int:
-        """The number of bits in the bitarray"""
+        """int: The number of bits in the bitarray"""
         return self._size
 
     @property
     def bitarray(self) -> array:
-        """The bitarray"""
+        """array: The bytes holding the bits"""
         return self._bitarray
 
     def __getitem__(self, key: int) -> int:
