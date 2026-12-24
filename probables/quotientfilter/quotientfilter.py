@@ -11,7 +11,7 @@ from typing import TextIO
 
 from probables.exceptions import QuotientFilterError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
-from probables.utilities import Bitarray, deprecated
+from probables.utilities import Bitarray
 
 _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of the hash
 # the array type code that holds each remainder size; "I" and "L" vary in size by platform
@@ -115,16 +115,6 @@ class QuotientFilter:
     def remainder(self) -> int:
         """int: The size of the remainder, in bits"""
         return self._r
-
-    @property
-    @deprecated("0.8.0", "use `size` for the number of slots, or `len()` for the number of elements")
-    def num_elements(self) -> int:
-        """int: The number of slots in the filter, the same as `size`
-
-        Note:
-            Deprecated; it will be removed in 0.8.0. Use `size` for the number of slots, or `len()`
-            for the number of elements"""
-        return self._size
 
     @property
     def elements_added(self) -> int:
