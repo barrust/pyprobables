@@ -340,6 +340,19 @@ class TestCuckooExport(unittest.TestCase):
         data = CuckooFilter._HEADER.pack(*header) + bytes(CuckooFilter(capacity=10))[CuckooFilter._HEADER.size :]
         self.assertRaises(InitializationError, CuckooFilter.frombytes, data)
 
+    def test_bucket_size_limit(self):
+        """bucket_size above the limit raises, from the constructor and from an otherwise valid export"""
+        self.assertRaises(InitializationError, CuckooFilter, bucket_size=1025)
+        self.assertEqual(1024, CuckooFilter(capacity=2, bucket_size=1024).bucket_size)
+        data = bytes(CuckooFilter(capacity=2, bucket_size=1024, finger_size=1))
+        header = list(CuckooFilter._HEADER.unpack_from(data))
+        header[3] = 2048  # bucket_size: one table of 1 bucket x 2048 slots has the same size as 2 x 1024
+        layer_header = CuckooFilter._LAYER_HEADER.pack(1, 8)
+        tables = data[CuckooFilter._HEADER.size + CuckooFilter._LAYER_HEADER.size :]
+        self.assertRaises(
+            InitializationError, CuckooFilter.frombytes, CuckooFilter._HEADER.pack(*header) + layer_header + tables
+        )
+
     def test_fingerprint_too_wide(self):
         """a stored fingerprint wider than its table raises"""
         layer = CuckooLayer(capacity=1, bucket_size=1, fingerprint_bits=9)

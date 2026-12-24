@@ -18,9 +18,10 @@ from probables.exceptions import CuckooFilterFullError, InitializationError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a
 from probables.utilities import BytesLike, is_valid_file, resolve_path
 
-# each failed insert tries up to max_swaps kicks; the limit keeps one add() from running for minutes,
-# including with a max_swaps read from an untrusted export
+# each failed insert tries up to max_swaps kicks, and each kick scans a bucket; the limits keep one
+# add() from running for minutes, including with values read from an untrusted export
 MAX_SWAPS = 100_000
+MAX_BUCKET_SIZE = 1024
 
 
 class CuckooFilter:
@@ -33,7 +34,7 @@ class CuckooFilter:
 
     Args:
         capacity (int): The number of bins
-        bucket_size (int): The number of buckets per bin
+        bucket_size (int): The number of buckets per bin; between 1 and 1,024
         max_swaps (int): The number of cuckoo swaps before stopping; between 1 and 100,000
         expansion_rate (int): The rate at which to expand; an integer greater than 1
         auto_expand (bool): If the filter should automatically expand
@@ -410,8 +411,11 @@ class CuckooFilter:
         if not valid_prms:
             msg = f"{self.__class__.__name__}: capacity, bucket_size, and max_swaps must be an integer greater than 0"
             raise InitializationError(msg)
-        if max_swaps > MAX_SWAPS:  # type: ignore
-            msg = f"{self.__class__.__name__}: max_swaps must be at most {MAX_SWAPS}"
+        if max_swaps > MAX_SWAPS or bucket_size > MAX_BUCKET_SIZE:  # type: ignore
+            msg = (
+                f"{self.__class__.__name__}: max_swaps must be at most {MAX_SWAPS} and bucket_size at most "
+                f"{MAX_BUCKET_SIZE}"
+            )
             raise InitializationError(msg)
         self._bucket_size = int(bucket_size)
         self.__max_cuckoo_swaps = int(max_swaps)
@@ -514,7 +518,9 @@ class CuckooFilter:
         if counting != int(self._counting):
             kind = "a counting" if counting else "a non-counting"
             raise ValueError(f"the data is {kind} cuckoo filter")
-        if bucket_size < 1 or not 1 <= max_swaps <= MAX_SWAPS or num_layers < 1 or not 0 < error_rate <= 1:
+        if not 1 <= bucket_size <= MAX_BUCKET_SIZE or not 1 <= max_swaps <= MAX_SWAPS:
+            raise ValueError("invalid header")
+        if num_layers < 1 or not 0 < error_rate <= 1:
             raise ValueError("invalid header")
 
     def _parse_layers(self, data: memoryview, num_layers: int) -> list[CuckooLayer]:
