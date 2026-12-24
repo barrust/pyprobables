@@ -14,6 +14,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingCuckooFilter, CuckooFilterFullError  # noqa: E402
+from probables.hashes import fnv_1a  # noqa: E402
 from tests.utilities import calc_file_md5  # noqa: E402
 
 DELETE_TEMP_FILES = True
@@ -258,6 +259,20 @@ class TestCountingCuckooFilter(unittest.TestCase):
         for i in range(100):
             self.assertTrue(cko2.check(str(i)))
         self.assertFalse(cko2.check("999"))
+
+    def test_c_cuckoo_filter_zero_fingerprint(self):
+        """test that an element whose hash bits are all 0 is kept when exported and loaded"""
+        self.assertEqual(fnv_1a("50") & 0xFF, 0)
+        cko = CountingCuckooFilter(capacity=100, finger_size=1)
+        cko.add("50")
+        cko.add("50")
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".cck", delete=DELETE_TEMP_FILES) as fobj:
+            cko.export(fobj.name)
+            ckf = CountingCuckooFilter(filepath=fobj.name, finger_size=1)
+        self.assertEqual(ckf.check("50"), 2)
+        self.assertEqual(ckf.elements_added, 2)
+        self.assertTrue(ckf.remove("50"))
+        self.assertEqual(ckf.elements_added, 1)
 
     def test_c_cuckoo_filter_load(self):
         """test loading a saved counting cuckoo filter"""
