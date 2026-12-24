@@ -178,6 +178,10 @@ Heavy Hitters
 elements that are seen most often. Beyond the normal initialization parameters
 one only needs to specify the number of heavy hitters to track.
 
+An export saves only the counts, in the same format as the other Count-Min
+Sketches; the heavy hitters themselves are not saved. After loading, the list of
+heavy hitters is empty and fills again as elements are added.
+
 
 Stream Threshold
 """""""""""""""""""""""""""""""""""""""""""""""
@@ -186,6 +190,9 @@ Stream Threshold
 Heavy Hitters. The main difference is that the there is a threshold for
 including an element to be tracked instead of tracking a certain number of
 elements.
+
+As with Heavy Hitters, an export saves only the counts; the elements that met
+the threshold are not saved and are tracked again as elements are added.
 
 
 Cuckoo Filters

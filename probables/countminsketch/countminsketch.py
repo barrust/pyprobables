@@ -556,7 +556,12 @@ class HeavyHitters(CountMinSketch):
         Default query type is `min`
     Note:
         For width and depth, width may realistically be in the thousands while depth is \
-            in the single digit to teens"""
+            in the single digit to teens
+    Note:
+        Exports (`export()`, `bytes()`) save only the counts, in the same format as the \
+            C version; the tracked heavy hitters are not saved. After loading, \
+            `heavy_hitters` is empty and fills again as elements are added, and \
+            `num_hitters` must be given again"""
 
     __slots__ = ["__top_x", "__top_x_size", "__num_hitters", "__smallest"]
 
@@ -724,7 +729,12 @@ class StreamThreshold(CountMinSketch):
         Default query type is `min`
     Note:
         For width and depth, width may realistically be in the thousands while depth is \
-            in the single digit to teens"""
+            in the single digit to teens
+    Note:
+        Exports (`export()`, `bytes()`) save only the counts, in the same format as the \
+            C version; the tracked elements are not saved. After loading, \
+            `meets_threshold` is empty and fills again as elements are added, and \
+            `threshold` must be given again"""
 
     __slots__ = ["__threshold", "__meets_threshold"]
 
