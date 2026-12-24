@@ -19,7 +19,7 @@ from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
 
 class ExpandingBloomFilter:
     """Simple expanding Bloom Filter implementation for use in python; the
-    Bloom Fiter will automatically expand, or grow, if the false
+    Bloom Filter will automatically expand, or grow, if the false
     positive rate is about to become greater than the desired false
     positive rate.
 
@@ -76,7 +76,7 @@ class ExpandingBloomFilter:
     def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "ExpandingBloomFilter":
         """
         Args:
-            b (BytesLike): The bytes to load as a Expanding Bloom Filter
+            b (BytesLike): The bytes to load as an Expanding Bloom Filter
             hash_function (function): Hashing strategy function to use `hf(key, number)`
         Returns:
             ExpandingBloomFilter: A Bloom Filter object
@@ -119,7 +119,7 @@ class ExpandingBloomFilter:
 
     @property
     def hash_function(self) -> HashFuncT:
-        """int: The total number of elements added"""
+        """function: The hash function used"""
         return self.__hash_func
 
     def push(self) -> None:
@@ -132,7 +132,7 @@ class ExpandingBloomFilter:
         Args:
             key (str): The key to check for in the Bloom Filter
         Returns:
-            bool: `True` if the element is likely present; `False` if definately not present"""
+            bool: `True` if the element is likely present; `False` if definitely not present"""
         hashes = self._blooms[0].hashes(key)
         return self.check_alt(hashes)
 
@@ -142,7 +142,7 @@ class ExpandingBloomFilter:
         Args:
             hashes (list): The hash representation to check for in the Bloom Filter
         Returns:
-            bool: `True` if the element is likely present; `False` if definately not present"""
+            bool: `True` if the element is likely present; `False` if definitely not present"""
         return any(blm.check_alt(hashes) for blm in self._blooms)
 
     def add(self, key: KeyT, force: bool = False) -> None:
@@ -151,7 +151,7 @@ class ExpandingBloomFilter:
         Args:
             key (str): The element to be inserted
             force (bool): `True` will force it to be inserted, even if it likely has been inserted \
-                before `False` will only insert if not found in the Bloom Filter"""
+                before; `False` will only insert if not found in the Bloom Filter"""
         hashes = self._blooms[0].hashes(key)
         self.add_alt(hashes, force)
 
@@ -161,7 +161,7 @@ class ExpandingBloomFilter:
         Args:
             hashes (list): A list of integers representing the key to insert
             force (bool): `True` will force it to be inserted, even if it likely has been inserted \
-                before `False` will only insert if not found in the Bloom Filter"""
+                before; `False` will only insert if not found in the Bloom Filter"""
         self._added_elements += 1
         if force or not self.check_alt(hashes):
             self.__check_for_growth()
@@ -177,7 +177,7 @@ class ExpandingBloomFilter:
         self._blooms.append(blm)
 
     def __check_for_growth(self):
-        """detereming if the bloom filter should automatically grow"""
+        """determine if the bloom filter should automatically grow"""
         if self._blooms[-1].elements_added >= self.__est_elements:
             self.__add_bloom_filter()
 
@@ -185,7 +185,7 @@ class ExpandingBloomFilter:
         """Export an expanding Bloom Filter, or subclass, to disk
 
         Args:
-            filepath (str): The path to the file to import"""
+            file (str|Path|IOBase|mmap): The file or filepath to which the Bloom Filter will be exported"""
         if not isinstance(file, IOBase | mmap):
             file = resolve_path(file)
             with open(file, "wb") as filepointer:
@@ -250,13 +250,13 @@ class RotatingBloomFilter(ExpandingBloomFilter):
     """Simple Rotating Bloom Filter implementation that allows for the "older"
     elements added to be removed, in chunks. As the queue fills up, those
     elements inserted earlier will be bulk removed. This also provides the
-    user with the oportunity to force the removal instead of it being time
-    based.
+    user with the opportunity to force the removal instead of it being based
+    on the number of elements added.
 
     Args:
         est_elements (int): The number of estimated elements to be added
         false_positive_rate (float): The desired false positive rate
-        max_queue_size (int): This is the number is used to determine the maximum number of Bloom Filters. \
+        max_queue_size (int): The number used to determine the maximum number of Bloom Filters. \
             Total elements added is based on `max_queue_size * est_elements`
         filepath (str): Path to file to load
         hash_function (function): Hashing strategy function to use `hf(key, number)`
@@ -291,8 +291,8 @@ class RotatingBloomFilter(ExpandingBloomFilter):
     ) -> "RotatingBloomFilter":
         """
         Args:
-            b (BytesLike): The bytes to load as a Expanding Bloom Filter
-            max_queue_size (int): This is the number is used to determine the maximum number \
+            b (BytesLike): The bytes to load as a Rotating Bloom Filter
+            max_queue_size (int): The number used to determine the maximum number \
                 of Bloom Filters. Total elements added is based on `max_queue_size * est_elements`
             hash_function (function): Hashing strategy function to use `hf(key, number)`
         Returns:
@@ -321,7 +321,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         Args:
             hashes (list): A list of integers representing the key to insert
             force (bool): `True` will force it to be inserted, even if it likely has been inserted \
-                before `False` will only insert if not found in the Bloom Filter"""
+                before; `False` will only insert if not found in the Bloom Filter"""
         self._added_elements += 1
         if force or not self.check_alt(hashes):
             self.__rotate_bloom_filter()

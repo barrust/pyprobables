@@ -96,7 +96,7 @@ Rotating Bloom Filter
 """""""""""""""""""""""""""""""""""""""""""""""
 
 The **Rotating Bloom Filter** is a specialized version of the standard
-Bloom Filter that rolls of earlier entries into the filter as they become more
+Bloom Filter that rolls off earlier entries into the filter as they become more
 stale. The popping of the queue can be done either programmatically or
 automatically.
 
@@ -166,7 +166,7 @@ Count-Mean Sketch and Count-Mean-Min Sketch
 
 **Count-Mean Sketch** and **Count-Mean-Min Sketch** are identical to the
 Count-Min Sketch for the data structure but both differ in the method of
-calculating the number of times and element has been inserted. These are
+calculating the number of times an element has been inserted. These are
 currently supported by specifying at query time which method is desired
 or by initializing to the desired class: CountMeanSketch or CountMeanMinSketch.
 
@@ -187,7 +187,7 @@ Stream Threshold
 """""""""""""""""""""""""""""""""""""""""""""""
 
 **Stream Threshold** is another version of the Count-Min Sketch similar to the
-Heavy Hitters. The main difference is that the there is a threshold for
+Heavy Hitters. The main difference is that there is a threshold for
 including an element to be tracked instead of tracking a certain number of
 elements.
 
@@ -369,6 +369,7 @@ Import, Initialize, and Train
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 .. code:: python3
 
+    >>> from probables import QuotientFilter
     >>> qf = QuotientFilter(quotient=22)
     >>> with open('war_and_peace.txt', 'r') as fp:
     >>>     for line in fp:
@@ -455,23 +456,24 @@ Defining hashing function using the provided decorators:
 .. code:: python3
 
     >>> import mmh3  # murmur hash 3 implementation (pip install mmh3)
-    >>> from pyprobables.hashes import (hash_with_depth_bytes)
-    >>> from pyprobables import (BloomFilter)
+    >>> from probables.hashes import (hash_with_depth_bytes)
+    >>> from probables import (BloomFilter)
     >>>
     >>> @hash_with_depth_bytes
-    >>> def my_hash(key):
-    >>>     return mmh3.hash_bytes(key)
+    >>> def my_hash(key, depth):
+    >>>     return mmh3.hash_bytes(key, seed=depth)
     >>>
     >>> blm = BloomFilter(est_elements=1000, false_positive_rate=0.05, hash_function=my_hash)
 
 .. code:: python3
 
-    >>> import mmh3  # murmur hash 3 implementation (pip install mmh3)
-    >>> from pyprobables.hashes import (hash_with_depth_int)
-    >>> from pyprobables import (BloomFilter)
+    >>> import hashlib
+    >>> from probables.constants import UINT64_T_MAX
+    >>> from probables.hashes import (hash_with_depth_int)
+    >>> from probables import (BloomFilter)
     >>>
     >>> @hash_with_depth_int
-    >>> def my_hash(key, encoding='utf-8'):
+    >>> def my_hash(key, seed=0, encoding='utf-8'):
     >>>    max64mod = UINT64_T_MAX + 1
     >>>    val = int(hashlib.sha512(key.encode(encoding)).hexdigest(), 16)
     >>>    return val % max64mod
@@ -482,7 +484,8 @@ Generate completely different hashing strategy
 
 .. code:: python3
 
-    >>> import mmh3  # murmur hash 3 implementation (pip install mmh3)
+    >>> import hashlib
+    >>> from probables.constants import UINT64_T_MAX
     >>>
     >>> def my_hash(key, depth, encoding='utf-8'):
     >>>     max64mod = UINT64_T_MAX + 1

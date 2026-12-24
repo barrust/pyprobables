@@ -280,7 +280,8 @@ class CountingQuotientFilter:
         Returns:
             int: The count of the element after adding it
         Raises:
-            QuotientFilterError: Raised when no locations are available in which to insert"""
+            QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
+                available in which to insert"""
         return self.add_alt(self._hash_func(key, 0), num_els)
 
     def add_alt(self, _hash: int, num_els: int = 1) -> int:
@@ -292,7 +293,8 @@ class CountingQuotientFilter:
         Returns:
             int: The count of the element after adding it
         Raises:
-            QuotientFilterError: Raised when no locations are available in which to insert"""
+            QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
+                available in which to insert"""
         self.__check_num_els(num_els)
         return self._update(_hash & _HASH_MASK, num_els)
 

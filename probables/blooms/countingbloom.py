@@ -70,7 +70,7 @@ class CountingBloomFilter(BloomFilter):
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:
-                raise InitializationError("Insufecient parameters to set up the Counting Bloom Filter")
+                raise InitializationError("Insufficient parameters to set up the Counting Bloom Filter")
             # calc values
             fpr, n_hashes, n_bits = self._get_optimized_params(est_elements, false_positive_rate)
             self._set_values(est_elements, fpr, n_hashes, n_bits, hash_function)
@@ -178,7 +178,7 @@ class CountingBloomFilter(BloomFilter):
         return self.remove_alt(self.hashes(key), num_els)
 
     def remove_alt(self, hashes: HashResultsT, num_els: int = 1) -> int:
-        """Remvoe the element represented by hashes from the Counting Bloom Filter
+        """Remove the element represented by hashes from the Counting Bloom Filter
 
         Args:
             hashes (list): A list of integers representing the key to remove
@@ -208,7 +208,7 @@ class CountingBloomFilter(BloomFilter):
         Args:
             second (CountingBloomFilter): The Bloom Filter with which to take the intersection
         Returns:
-            CountingBloomFilter: The new Counting Bloom Filter containing the union
+            CountingBloomFilter: The new Counting Bloom Filter containing the intersection
         Raises:
             TypeError: When second is not a :class:`CountingBloomFilter`
             SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
@@ -264,7 +264,7 @@ class CountingBloomFilter(BloomFilter):
         return count_inter / count_union
 
     def union(self, second: "CountingBloomFilter") -> "CountingBloomFilter":  # type:ignore
-        """Return a new Countiong Bloom Filter that contains the union of
+        """Return a new Counting Bloom Filter that contains the union of
         the two
 
         Args:
