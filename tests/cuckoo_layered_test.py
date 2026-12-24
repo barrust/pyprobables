@@ -410,16 +410,14 @@ class TestCuckooReviewFixes(unittest.TestCase):
         self.assertEqual(4 * 8 / 2**32, cko.error_rate)  # four 32 bit tables at 2b / 2^32 each
         self.assertEqual(initial, CuckooFilter.frombytes(bytes(cko))._error_rate)
 
-    def test_counting_bin_mutators_deprecated(self):
-        """changing a bin warns that it does not change the filter"""
+    def test_counting_bin_has_no_mutators(self):
+        """bins are read-only copies, so increment() and decrement() were removed"""
         cko = CountingCuckooFilter(capacity=10)
         cko.add("a")
         (entry,) = next(bucket for bucket in cko.buckets if bucket)
-        with self.assertWarns(DeprecationWarning):
-            entry.increment()
-        with self.assertWarns(DeprecationWarning):
-            entry.decrement()
-        self.assertEqual(1, cko.check("a"))
+        self.assertEqual(1, entry.count)
+        self.assertFalse(hasattr(entry, "increment"))
+        self.assertFalse(hasattr(entry, "decrement"))
 
     def test_buckets_view(self):
         """buckets is a sequence over every table, built per access"""

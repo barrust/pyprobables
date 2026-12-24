@@ -3,7 +3,6 @@ License: MIT
 Author: Tyler Barrus (barrust@gmail.com)
 """
 
-import warnings
 from array import array
 from collections.abc import Sequence
 
@@ -142,27 +141,3 @@ class CountingCuckooBin:
     def __str__(self) -> str:
         """convert it into a string"""
         return f"(fingerprint:{self.__bin[0]} count:{self.__bin[1]})"
-
-    def increment(self) -> int:
-        """increment the count of this copy
-
-        Deprecated: it does not change the filter; use `CountingCuckooFilter.add()`"""
-        warnings.warn(
-            "CountingCuckooBin.increment() does not change the filter; use CountingCuckooFilter.add()",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        self.__bin[1] += 1
-        return self.__bin[1]
-
-    def decrement(self) -> int:
-        """decrement the count of this copy
-
-        Deprecated: it does not change the filter; use `CountingCuckooFilter.remove()`"""
-        warnings.warn(
-            "CountingCuckooBin.decrement() does not change the filter; use CountingCuckooFilter.remove()",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        self.__bin[1] -= 1
-        return self.__bin[1]

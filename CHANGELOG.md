@@ -15,7 +15,7 @@
   * `init_error_rate()` uses `ceil(log2(4 * bucket_size / error_rate))` bit fingerprints and raises `InitializationError` if the error rate is not between 0 and 1 or needs more than 32 bits
   * `load_error_rate()` and `frombytes(error_rate=...)` check `error_rate` against the one stored in the export and raise `InitializationError` if they differ, instead of setting the fingerprint size from it
   * `expansion_rate` must be a whole number greater than 1 (`InitializationError` from the constructor, `ValueError` from the setter); `fingerprint_size` can only be changed on an empty filter
-  * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are deprecated, since they do not change the filter
+  * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are removed, since a bin is now a copy and changing it would not change the filter
   * `hash_function` must return a 64-bit hash for `error_rate` to hold
   * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
   * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
