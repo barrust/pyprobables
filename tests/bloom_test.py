@@ -293,6 +293,16 @@ class TestBloomFilter(unittest.TestCase):
             blm.export_c_header("~/test.h")
             self.assertTrue((Path(home) / "test.h").is_file())
 
+    def test_bf_load_user_path(self):
+        """test loading a bloom filter from a path that starts with ~"""
+        with TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+            blm = BloomFilter(est_elements=10, false_positive_rate=0.01)
+            blm.add("this is a test")
+            blm.export("~/test.blm")
+
+            blm2 = BloomFilter(filepath="~/test.blm")
+            self.assertTrue(blm2.check("this is a test"))
+
     def test_bf_export_c_header(self):
         """test exporting a c header"""
 

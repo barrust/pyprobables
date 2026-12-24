@@ -516,7 +516,8 @@ class CuckooFilter:
         """
         # generate the fingerprint along with the two possible indecies
         hash_val = self.__hash_func(key)  # type: ignore
-        fingerprint = get_x_bits(hash_val, 64, self.fingerprint_size_bits, True)
+        # NOTE: 0 marks an empty slot in an exported filter, so it cannot be used as a fingerprint
+        fingerprint = get_x_bits(hash_val, 64, self.fingerprint_size_bits, True) or 1
         idx_1, idx_2 = self._indicies_from_fingerprint(fingerprint)
 
         # NOTE: This should never happen...
