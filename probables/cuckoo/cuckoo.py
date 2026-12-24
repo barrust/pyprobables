@@ -76,7 +76,14 @@ class CuckooFilter:
         hash_function: SimpleHashT | None = None,
     ):
         """setup the data structure"""
-        self._configure(capacity, bucket_size, max_swaps, expansion_rate, auto_expand, hash_function)
+        self._configure(
+            capacity=capacity,
+            bucket_size=bucket_size,
+            max_swaps=max_swaps,
+            expansion_rate=expansion_rate,
+            auto_expand=auto_expand,
+            hash_function=hash_function,
+        )
         if not isinstance(finger_size, int) or not 1 <= finger_size <= 4:
             msg = f"{self.__class__.__name__}: fingerprint size must be between 1 and 4"
             raise ValueError(msg)
@@ -117,7 +124,14 @@ class CuckooFilter:
             InitializationError: If the error rate is not between 0 and 1 or needs a fingerprint \
                 longer than 32 bits"""
         cku = cls.__new__(cls)
-        cku._configure(capacity, bucket_size, max_swaps, expansion_rate, auto_expand, hash_function)
+        cku._configure(
+            capacity=capacity,
+            bucket_size=bucket_size,
+            max_swaps=max_swaps,
+            expansion_rate=expansion_rate,
+            auto_expand=auto_expand,
+            hash_function=hash_function,
+        )
         cku._layers = [cku._new_layer(int(capacity), cku._fingerprint_bits_for(error_rate))]
         cku._error_rate = float(error_rate)
         return cku
@@ -372,6 +386,7 @@ class CuckooFilter:
 
     def _configure(
         self,
+        *,
         capacity: int = 10000,
         bucket_size: int = 4,
         max_swaps: int = 500,
@@ -481,6 +496,42 @@ class CuckooFilter:
             )
             raise InitializationError(msg)
 
+    def _check_header(self, header: tuple) -> None:
+        """Validate an unpacked `_HEADER`
+
+        Raises:
+            ValueError: If the header is not valid for this filter type"""
+        _, version, counting, bucket_size, max_swaps, error_rate, num_layers = header
+        if version != self._VERSION:
+            raise ValueError(f"unsupported format version {version}")
+        if counting != int(self._counting):
+            kind = "a counting" if counting else "a non-counting"
+            raise ValueError(f"the data is {kind} cuckoo filter")
+        if bucket_size < 1 or max_swaps < 1 or num_layers < 1 or not 0 < error_rate <= 1:
+            raise ValueError("invalid header")
+
+    def _parse_layers(self, data: memoryview, num_layers: int) -> list[CuckooLayer]:
+        """Parse the tables that follow the header; `bucket_size` must already be set
+
+        Raises:
+            ValueError: If the tables are invalid, truncated, or followed by extra data
+            struct.error: If a table header is truncated"""
+        offset = self._HEADER.size
+        layers: list[CuckooLayer] = []
+        for _ in range(num_layers):
+            capacity, bits = self._LAYER_HEADER.unpack_from(data, offset)
+            offset += self._LAYER_HEADER.size
+            end = offset + CuckooLayer.size_in_bytes(capacity, self.bucket_size, bits, self._counting)
+            if end > len(data):  # check before allocating the table
+                raise ValueError("the data is truncated")
+            layer = self._new_layer(capacity, bits)
+            layer.load_bytes(data[offset:end])
+            layers.append(layer)
+            offset = end
+        if offset != len(data):
+            raise ValueError("unexpected data after the last table")
+        return layers
+
     def _load(self, file: Path | str | IOBase | mmap | BytesLike) -> None:
         """load a cuckoo filter from file or bytes"""
         if not isinstance(file, IOBase | mmap | bytes | bytearray | memoryview):
@@ -501,30 +552,11 @@ class CuckooFilter:
                 "0.8.0 use an incompatible layout and must be rebuilt from the original elements"
             )
             raise InitializationError(msg)
-        _, version, counting, bucket_size, max_swaps, error_rate, num_layers = header
+        bucket_size, max_swaps, error_rate, num_layers = header[3:]
         try:
-            if version != self._VERSION:
-                raise ValueError(f"unsupported format version {version}")
-            if counting != int(self._counting):
-                kind = "a counting" if counting else "a non-counting"
-                raise ValueError(f"the data is {kind} cuckoo filter")
-            if bucket_size < 1 or max_swaps < 1 or num_layers < 1 or not 0 < error_rate <= 1:
-                raise ValueError("invalid header")
+            self._check_header(header)
             self._bucket_size = bucket_size
-            offset = self._HEADER.size
-            layers: list[CuckooLayer] = []
-            for _ in range(num_layers):
-                capacity, bits = self._LAYER_HEADER.unpack_from(data, offset)
-                offset += self._LAYER_HEADER.size
-                end = offset + CuckooLayer.size_in_bytes(capacity, bucket_size, bits, self._counting)
-                if end > len(data):  # check before allocating the table
-                    raise ValueError("the data is truncated")
-                layer = self._new_layer(capacity, bits)
-                layer.load_bytes(data[offset:end])
-                layers.append(layer)
-                offset = end
-            if offset != len(data):
-                raise ValueError("unexpected data after the last table")
+            layers = self._parse_layers(data, num_layers)
         except (StructError, ValueError) as ex:
             msg = f"{name}: invalid cuckoo filter data: {ex}"
             raise InitializationError(msg) from ex
