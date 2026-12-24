@@ -4,6 +4,7 @@ import functools
 import re
 from hashlib import md5
 from pathlib import Path
+from unittest import mock
 
 from probables.constants import UINT64_T_MAX
 from probables.hashes import KeyT
@@ -14,6 +15,12 @@ def calc_file_md5(filename: str | Path) -> str:
     with open(filename, "rb") as filepointer:
         res = filepointer.read()
     return md5(res).hexdigest()
+
+
+def fixed_cuckoo_seed():
+    """A patcher that gives every new cuckoo filter seed 0, the bucket layout without a seed, so tests that
+    depend on where keys land, or on export bytes, are repeatable"""
+    return mock.patch("probables.cuckoo.cuckoo.secrets.randbits", return_value=0)
 
 
 def different_hash(key: KeyT, depth: int) -> list[int]:

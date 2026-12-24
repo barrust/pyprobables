@@ -250,6 +250,12 @@ must be 32 bits or fewer (`error_rate >= 3.7e-9` with the default bucket size of
 needs a 64 bit `hash_function`, like the default: with a shorter hash the false positive rate cannot
 go below about `elements / 2^hash_bits`.
 
+Each filter picks a random seed, saved in its export, that changes the fingerprints and buckets of
+elements. Without it, someone who chooses the elements could overload a few buckets and force the
+filter to expand while it is nearly empty. Building a filter from the same elements twice gives
+different exports. For elements from untrusted sources, a keyed `hash_function` (such as `blake2b`
+with a secret key) is stronger.
+
 Expanding Cuckoo Filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 A cuckoo filter stores fingerprints, not the elements, so it cannot move its elements into a larger

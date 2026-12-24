@@ -39,10 +39,10 @@ def fingerprint_hash(fingerprint: int) -> int:
 
 
 def index_hash(hash_val: int) -> int:
-    """int: the low 64 bits of a key's hash, mixed (splitmix64 finalizer), used for the first bucket
+    """int: the low 64 bits of a key's hash, mixed (splitmix64 finalizer); gives the fingerprint and the first bucket
 
-    Mixing every bit means the first bucket uses all of the hash: with a 64 bit hash it is independent
-    of the fingerprint, and a shorter hash still spreads keys over every bucket."""
+    Every output bit depends on every input bit, so the fingerprint (low bits) and the first bucket
+    (high bits) are independent, and a shorter hash still spreads keys over every bucket."""
     z = hash_val & _MASK_64
     z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & _MASK_64
     z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & _MASK_64
@@ -52,10 +52,11 @@ def index_hash(hash_val: int) -> int:
 class CuckooLayer:
     """A fixed size cuckoo table using partial-key cuckoo hashing (Fan et al. 2014)
 
-    The fingerprint is the low `fingerprint_bits` bits of the key's hash, the first bucket comes from
-    a mix of the whole hash (`index_hash`), and the second bucket is `(H(fp) - i1) % capacity`. The
-    second bucket can be computed from either bucket and the fingerprint, which is what lets entries
-    be kicked between buckets without the original key.
+    Both come from one 64 bit mix of the key's hash and the filter's seed: the fingerprint is its low
+    `fingerprint_bits` bits and the first bucket comes from its high 32 bits, so the two are
+    independent and neither can be predicted without the seed. The second bucket is
+    `(H(fp) - i1) % capacity`; it can be computed from either bucket and the fingerprint, which is
+    what lets entries be kicked between buckets without the original key.
 
     Args:
         capacity (int): The number of buckets
@@ -81,16 +82,15 @@ class CuckooLayer:
         """int: the total number of slots"""
         return self.capacity * self.bucket_size
 
-    def locate(self, hash_val: int, mixed: int | None = None) -> tuple[int, int, int]:
-        """Get the fingerprint and both buckets for a key's hash
+    def locate(self, mixed: int) -> tuple[int, int, int]:
+        """Get the fingerprint and both buckets for a key
 
         Args:
-            hash_val (int): The hash of the key
-            mixed (int): `index_hash(hash_val)`, if already computed
+            mixed (int): `index_hash` of the key's hash and the filter's seed, a 64 bit value
         Returns:
             tuple(int, int, int): The fingerprint, the first bucket, and the second bucket"""
-        fingerprint = (hash_val & self._mask) or 1
-        idx_1 = (index_hash(hash_val) if mixed is None else mixed) % self.capacity
+        fingerprint = (mixed & self._mask) or 1
+        idx_1 = (mixed >> 32) % self.capacity
         return fingerprint, idx_1, (fingerprint_hash(fingerprint) - idx_1) % self.capacity
 
     def alternate(self, idx: int, fingerprint: int) -> int:

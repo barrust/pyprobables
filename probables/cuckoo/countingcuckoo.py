@@ -6,7 +6,7 @@ Author: Tyler Barrus (barrust@gmail.com)
 from array import array
 from collections.abc import Sequence
 
-from probables.cuckoo._layer import COUNT_TYPECODE, index_hash
+from probables.cuckoo._layer import COUNT_TYPECODE
 from probables.cuckoo.cuckoo import BucketsView, CuckooFilter
 from probables.hashes import KeyT
 
@@ -58,14 +58,14 @@ class CountingCuckooFilter(CuckooFilter):
             CuckooFilterFullError: When element not inserted after maximum number of swaps or 'kicks'
             OverflowError: When the count of the element would not fit in 32 bits"""
         hash_val = self._key_hash(key)
-        mixed = index_hash(hash_val)
-        found = self._find(hash_val, mixed)
+        mixed = self._index_hash(hash_val)
+        found = self._find(mixed)
         if found is not None:
             layer, slot = found
             layer.counts[slot] += 1  # type: ignore
             self._inserted_elements += 1
             return
-        self._insert(hash_val, mixed, 1)
+        self._insert(mixed, 1)
         self._unique_elements += 1
         self._inserted_elements += 1
 
@@ -77,7 +77,7 @@ class CountingCuckooFilter(CuckooFilter):
         Returns:
             int: The number of times inserted into the filter"""
         hash_val = self._key_hash(key)
-        found = self._find(hash_val, index_hash(hash_val))
+        found = self._find(self._index_hash(hash_val))
         if found is None:
             return 0
         layer, slot = found
@@ -91,7 +91,7 @@ class CountingCuckooFilter(CuckooFilter):
         Returns:
             bool: True if removed, False if not present"""
         hash_val = self._key_hash(key)
-        found = self._find(hash_val, index_hash(hash_val))
+        found = self._find(self._index_hash(hash_val))
         if found is None:
             return False
         layer, slot = found
