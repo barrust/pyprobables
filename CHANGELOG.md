@@ -13,6 +13,7 @@
 * Count-Min Sketch `add_alt`, `remove_alt` and `check_alt` require one hash per row; fewer silently used only some rows, more raised `IndexError`. Both raise `CountMinSketchError`
 * `StreamThreshold` rejects a `threshold` that is not an integer, and `HyperLogLog`/`HyperLogLogPlusPlus` a `precision` that is not one, with `InitializationError` (they failed later with unrelated `TypeError`s)
 * `BloomFilterOnDisk.export` writes to an open file like the other filters, and `export(None)` raises `TypeError` instead of doing nothing
+* Fix: a `BloomFilterOnDisk` whose construction failed reported an ignored `AttributeError` when it was garbage collected
 
 ### Version 0.7.3
 

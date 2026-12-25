@@ -654,7 +654,9 @@ class BloomFilterOnDisk(BloomFilter):
 
     def close(self) -> None:
         """Clean up the BloomFilterOnDisk object"""
-        if self.__file_pointer is not None and not self.__file_pointer.closed:
+        # getattr: __del__ calls this even when __init__ failed before setting the file pointer
+        file_pointer = getattr(self, "_BloomFilterOnDisk__file_pointer", None)
+        if file_pointer is not None and not file_pointer.closed:
             self.__update()
             self._bloom.close()  # type: ignore
             self.__file_pointer.close()

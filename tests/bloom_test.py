@@ -642,6 +642,20 @@ class TestBloomFilterOnDisk(unittest.TestCase):
         self.addCleanup(copy.close)
         self.assertTrue(copy.check("this is a test"))
 
+    def test_bfod_failed_init_closes_quietly(self):
+        """an object whose __init__ failed is cleaned up without an ignored AttributeError in __del__"""
+        import gc
+
+        reported = []
+        old_hook = sys.unraisablehook
+        sys.unraisablehook = reported.append
+        try:
+            self.assertRaises(TypeError, lambda: BloomFilterOnDisk())  # type: ignore[call-arg]
+            gc.collect()
+        finally:
+            sys.unraisablehook = old_hook
+        self.assertEqual(reported, [])
+
     def test_bfod_init(self):
         """test the initalization of the on disk version"""
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
