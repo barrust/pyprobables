@@ -47,7 +47,8 @@ class QuotientFilter:
         auto_expand (bool): Automatically expand or not
         hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
             its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
-            `get_hashes()` returns and the `*_alt` methods take. The default is the 64 bit `fnv_1a`
+            `get_hashes()` returns, the `*_alt` methods take and `key_hash()` computes. The default is the
+            64 bit `fnv_1a`
     Returns:
         QuotientFilter: The initialized filter
     Raises:
@@ -169,25 +170,25 @@ class QuotientFilter:
             key (str|bytes): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash = _fmix64(self._hash_func(key, 0))
+        _hash = self.key_hash(key)
         self.add_alt(_hash)
 
-    def add_alt(self, _hash: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value to the quotient filter
 
         Args:
-            _hash (int): The element to add
+            hash_value (int): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         if self._contained_at_loc(key_quotient, key_remainder) != -1:
             return
         if self._auto_resize and self.load_factor >= self._max_load_factor:
             self.resize()
-            key_quotient = _hash >> self._r
-            key_remainder = _hash & ((1 << self._r) - 1)
+            key_quotient = hash_value >> self._r
+            key_remainder = hash_value & ((1 << self._r) - 1)
         self._add(key_quotient, key_remainder)
 
     def remove(self, key: KeyT) -> None:
@@ -196,18 +197,18 @@ class QuotientFilter:
         Args:
             key (str|bytes): The element to remove
         """
-        _hash = _fmix64(self._hash_func(key, 0))
+        _hash = self.key_hash(key)
         self.remove_alt(_hash)
 
-    def remove_alt(self, _hash: int) -> None:
+    def remove_alt(self, hash_value: int) -> None:
         """Remove the pre-hashed value from the quotient filter
 
         Args:
-            _hash (int): The element to remove
+            hash_value (int): The element to remove
         """
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         self._remove_element(key_quotient, key_remainder)
 
     def check(self, key: KeyT) -> bool:
@@ -217,19 +218,19 @@ class QuotientFilter:
             key (str|bytes): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash = _fmix64(self._hash_func(key, 0))
+        _hash = self.key_hash(key)
         return self.check_alt(_hash)
 
-    def check_alt(self, _hash: int) -> bool:
+    def check_alt(self, hash_value: int) -> bool:
         """Check to see if the pre-calculated hash is likely in the quotient filter
 
         Args:
-            _hash (int): The element to check
+            hash_value (int): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         return self._contained_at_loc(key_quotient, key_remainder) != -1
 
     def hashes(self) -> Iterator[int]:
@@ -262,6 +263,15 @@ class QuotientFilter:
                 cur_quot = queue.pop(0)
 
             yield (cur_quot << self._r) + self._filter[idx]
+
+    def key_hash(self, key: KeyT) -> int:
+        """The hash value of `key`: what the `*_alt` methods take and `get_hashes()` returns
+
+        Args:
+            key (str|bytes): The element to hash
+        Returns:
+            int: The hash function's result for `key`, mixed, lower 32 bits"""
+        return _fmix64(self._hash_func(key, 0)) & _HASH_MASK
 
     def get_hashes(self) -> list[int]:
         """Get the hashes from the quotient filter as a list
