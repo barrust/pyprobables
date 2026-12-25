@@ -10,9 +10,10 @@ from io import BytesIO, IOBase
 from mmap import mmap
 from pathlib import Path
 from struct import Struct
+from struct import error as StructError
 
 from probables.blooms.bloom import BloomFilter
-from probables.exceptions import RotatingBloomFilterError
+from probables.exceptions import InitializationError, RotatingBloomFilterError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
 
@@ -225,7 +226,10 @@ class ExpandingBloomFilter:
     @classmethod
     def _parse_footer(cls, b: BytesLike) -> tuple[int, int, int, float]:
         offset = cls.__FOOTER_STRUCT.size
-        size, est_els, els_added, fpr = cls.__FOOTER_STRUCT.unpack(bytes(b[-1 * offset :]))
+        try:
+            size, est_els, els_added, fpr = cls.__FOOTER_STRUCT.unpack(bytes(b[-1 * offset :]))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
         return int(size), int(est_els), int(els_added), float(fpr)
 
     def _parse_blooms(self, b: BytesLike, size: int) -> None:
@@ -234,6 +238,10 @@ class ExpandingBloomFilter:
         fpr, n_hashes, n_bits = BloomFilter._get_optimized_params(self.__est_elements, self.__fpr)
         blm_size = self._BLOOM_ELEMENT_SIZE * math.ceil(n_bits / 8)
         count_size = self.__S_INT64_STRUCT.size
+        expected = size * (count_size + blm_size) + self.__FOOTER_STRUCT.size
+        if size < 1 or len(b) != expected:
+            msg = f"{self.__class__.__name__}: the data is {len(b)} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
         self._blooms = []
         start = 0
         for _ in range(size):

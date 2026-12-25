@@ -1116,5 +1116,42 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
             on_disk.close()
 
 
+class TestBloomFilterLoadValidation(unittest.TestCase):
+    """Loading checks that the data is exactly the array its footer describes plus the footer"""
+
+    def _data(self):
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        return bytes(blm)
+
+    def test_bf_frombytes_wrong_size(self):
+        """truncated, padded, or footer-only data raises InitializationError (truncated data loaded before)"""
+        data = self._data()
+        for bad in (data[10:], data + b"\x00", data[-20:], b"", b"\x01" * 7):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, BloomFilter.frombytes, bad)
+
+    def test_bf_load_hex_invalid(self):
+        """a truncated, odd-length, or non-hex string raises InitializationError"""
+        hex_string = BloomFilter(est_elements=10, false_positive_rate=0.05).export_hex()
+        for bad in (hex_string[4:], hex_string[1:], "zz" + hex_string[2:]):
+            with self.subTest(bad=bad[:8]):
+                self.assertRaises(InitializationError, BloomFilter, hex_string=bad)
+
+    def test_bf_load_file_truncated(self):
+        """a truncated file raises InitializationError"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            fobj.write(self._data()[5:])
+            fobj.flush()
+            self.assertRaises(InitializationError, BloomFilter, filepath=fobj.name)
+
+    def test_bfod_load_file_truncated(self):
+        """a truncated file opened on disk raises InitializationError"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            fobj.write(self._data()[5:])
+            fobj.flush()
+            self.assertRaises(InitializationError, BloomFilterOnDisk, fobj.name)
+
+
 if __name__ == "__main__":
     unittest.main()

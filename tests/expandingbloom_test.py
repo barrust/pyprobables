@@ -13,7 +13,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import ExpandingBloomFilter, RotatingBloomFilter  # noqa: E402
-from probables.exceptions import RotatingBloomFilterError  # noqa: E402
+from probables.exceptions import InitializationError, RotatingBloomFilterError  # noqa: E402
 from tests.utilities import calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
@@ -398,6 +398,22 @@ class TestExpandingBloomFilterReviewFixes(unittest.TestCase):
             BloomFilter._get_optimized_params = classmethod(original)  # type: ignore
         self.assertEqual(1, calls.count(20))  # once for all stored filters, not once each
         self.assertEqual(data, bytes(restored))
+
+
+class TestExpandingBloomFilterLoadValidation(unittest.TestCase):
+    def test_ebf_frombytes_wrong_size(self):
+        """truncated data, or a plain Bloom Filter's export, raises InitializationError"""
+        from probables import BloomFilter
+
+        blm = ExpandingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        for i in range(25):
+            blm.add(str(i))
+        data = bytes(blm)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[3:], data + b"\x00", bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, ExpandingBloomFilter.frombytes, bad)
+                self.assertRaises(InitializationError, RotatingBloomFilter.frombytes, bad, max_queue_size=5)
 
 
 if __name__ == "__main__":

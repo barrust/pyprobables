@@ -7,6 +7,7 @@ URL: https://github.com/barrust/bloom
 import math
 import os
 from array import array
+from binascii import Error as BinasciiError
 from binascii import hexlify, unhexlify
 from io import BufferedRandom, BytesIO, IOBase
 from mmap import mmap
@@ -14,6 +15,7 @@ from numbers import Number
 from pathlib import Path
 from shutil import copyfile
 from struct import Struct
+from struct import error as StructError
 from textwrap import wrap
 from typing import Union
 
@@ -497,12 +499,17 @@ class BloomFilter:
         self._num_bits = n_bits
 
     def _load_hex(self, hex_string: str, hash_function: HashFuncT | None = None) -> None:
-        """placeholder for loading from hex string"""
+        """load the Bloom Filter from a hex string"""
         offset = self._FOOTER_STRUCT_BE.size * 2
-        est_els, els_added, fpr, n_hashes, n_bits = self._parse_footer(
-            self._FOOTER_STRUCT_BE, unhexlify(hex_string[-offset:])
-        )
+        if len(hex_string) % 2:
+            raise InitializationError(f"{self.__class__.__name__}: the hex string has an odd number of digits")
+        try:
+            footer = unhexlify(hex_string[-offset:])
+        except BinasciiError as ex:
+            raise InitializationError(f"{self.__class__.__name__}: the hex string is not valid hex") from ex
+        est_els, els_added, fpr, n_hashes, n_bits = self._parse_footer(self._FOOTER_STRUCT_BE, footer)
         self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+        self._check_data_size(len(hex_string) // 2, self._FOOTER_STRUCT_BE.size)
         self._bloom = array(self._typecode, unhexlify(hex_string[:-offset]))
         self._els_added = els_added
 
@@ -523,6 +530,7 @@ class BloomFilter:
                 file[-1 * offset :],  # type: ignore
             )
             self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+            self._check_data_size(len(file), offset)  # type: ignore
             # now read in the bit array!
             self._parse_bloom_array(file, self._IMPT_STRUCT.size * self.bloom_length)  # type: ignore
             self._els_added = els_added
@@ -530,8 +538,14 @@ class BloomFilter:
     @classmethod
     def _parse_footer(cls, stct: Struct, d: BytesLike) -> tuple[int, int, float, int, int]:
         """parse footer returning the data: estimated elements, elements added,
-        false positive rate, number hashes, number bits"""
-        e_elms, e_added, fpr = stct.unpack_from(bytearray(d))
+        false positive rate, number hashes, number bits
+
+        Raises:
+            InitializationError: If the data is too short to hold a footer, or the footer is invalid"""
+        try:
+            e_elms, e_added, fpr = stct.unpack_from(bytearray(d))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
 
         est_elements = e_elms
         els_added = e_added
@@ -539,6 +553,13 @@ class BloomFilter:
         fpr, n_hashes, n_bits = cls._get_optimized_params(est_elements, fpr)
 
         return int(est_elements), int(els_added), float(fpr), int(n_hashes), int(n_bits)
+
+    def _check_data_size(self, size: int, footer_size: int) -> None:
+        """raise InitializationError unless `size` bytes is exactly the array its footer describes plus the footer"""
+        expected = self._IMPT_STRUCT.size * self.bloom_length + footer_size
+        if size != expected:
+            msg = f"{self.__class__.__name__}: the data is {size} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
 
     def _parse_bloom_array(self, b: BytesLike, offset: int) -> None:
         """parse bytes into the bloom array"""
@@ -658,11 +679,15 @@ class BloomFilterOnDisk(BloomFilter):
         file = resolve_path(file)
         with open(file, "r+b") as filepointer:
             offset = self._FOOTER_STRUCT.size
+            size = os.fstat(filepointer.fileno()).st_size
+            if size < offset:
+                raise InitializationError(f"{self.__class__.__name__}: the file is too short to hold a footer")
             filepointer.seek(offset * -1, os.SEEK_END)
             est_els, els_added, fpr = self._FOOTER_STRUCT.unpack_from(filepointer.read(offset))
 
             fpr, n_hashes, n_bits = self._get_optimized_params(est_els, fpr)
             self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+            self._check_data_size(size, offset)
             self._els_added = els_added
         # setup a few additional items
         self.__file_pointer = open(file, "r+b")  # noqa: SIM115

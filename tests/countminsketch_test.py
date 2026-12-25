@@ -1064,5 +1064,23 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(0, sketch.elements_added)
 
 
+class TestCountMinSketchLoadValidation(unittest.TestCase):
+    def test_cms_frombytes_wrong_size(self):
+        """truncated data, a zero width, or another structure's export raises InitializationError"""
+        from struct import pack
+
+        from probables import BloomFilter
+
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("this is a test")
+        data = bytes(cms)
+        zero_width = pack("IIq", 0, 5, 0)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[4:], data + b"\x00" * 4, zero_width, bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, CountMinSketch.frombytes, bad)
+                self.assertRaises(InitializationError, HeavyHitters.frombytes, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

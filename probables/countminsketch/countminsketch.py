@@ -11,6 +11,7 @@ from mmap import mmap
 from numbers import Number
 from pathlib import Path
 from struct import Struct
+from struct import error as StructError
 
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError
@@ -408,12 +409,19 @@ class CountMinSketch:
     def _parse_footer(cls, file: BytesLike) -> tuple[int, int, int]:
         """return width, depth and elements added, in that order"""
         offset = cls.__FOOTER_STRUCT.size
-        width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        try:
+            width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
         return width, depth, elements_added
 
     def _parse_bytes(self, file: BytesLike):
         """parse bytes or a mapped file to setup the CountMin-Sketch"""
         width, depth, els_added = self._parse_footer(file)
+        expected = self.__BASIC_BIN_STRUCT.size * width * depth + self.__FOOTER_STRUCT.size
+        if width < 1 or depth < 1 or len(file) != expected:
+            msg = f"{self.__class__.__name__}: the data is {len(file)} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
         self.__width = width
         self.__depth = depth
         self.__elements_added = els_added

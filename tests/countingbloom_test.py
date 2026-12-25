@@ -626,5 +626,19 @@ class TestCountingBloomFilterReviewFixes(unittest.TestCase):
         self.assertIn(f"\tindex fullness: {in_use / blm.number_bits:.6}\n", str(blm))
 
 
+class TestCountingBloomFilterLoadValidation(unittest.TestCase):
+    def test_cbf_frombytes_wrong_size(self):
+        """truncated data, or a plain Bloom Filter's export, raises InitializationError"""
+        from probables import BloomFilter
+
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        data = bytes(blm)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[8:], data + b"\x00" * 4, bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, CountingBloomFilter.frombytes, bad)
+
+
 if __name__ == "__main__":
     unittest.main()
