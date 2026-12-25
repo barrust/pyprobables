@@ -49,11 +49,13 @@ class CountingCuckooFilter(CuckooFilter):
             Not settable; each bin is built when it is accessed, and changing it does not change the filter"""
         return BucketsView(self._layers, CountingCuckooBin)
 
-    def add(self, key: KeyT) -> None:
+    def add(self, key: KeyT) -> int:  # type: ignore[override]
         """Add element key to the filter
 
         Args:
             key (str): The element to add
+        Returns:
+            int: The count of the element after adding it
         Raises:
             CuckooFilterFullError: When element not inserted after maximum number of swaps or 'kicks'
             OverflowError: When the count of the element would not fit in 32 bits"""
@@ -64,10 +66,11 @@ class CountingCuckooFilter(CuckooFilter):
             layer, slot = found
             layer.counts[slot] += 1  # type: ignore
             self._inserted_elements += 1
-            return
+            return layer.counts[slot]  # type: ignore
         self._insert(mixed, 1)
         self._unique_elements += 1
         self._inserted_elements += 1
+        return 1
 
     def check(self, key: KeyT) -> int:  # type: ignore
         """Check if an element is in the filter
@@ -83,24 +86,25 @@ class CountingCuckooFilter(CuckooFilter):
         layer, slot = found
         return layer.counts[slot]  # type: ignore
 
-    def remove(self, key: KeyT) -> bool:
+    def remove(self, key: KeyT) -> int:  # type: ignore[override]
         """Remove an element from the filter
 
         Args:
             key (str): Element to remove
         Returns:
-            bool: True if removed, False if not present"""
+            int: The count of the element after removing it; 0 if it was not present"""
         hash_val = self._key_hash(key)
         found = self._find(self._index_hash(hash_val))
         if found is None:
-            return False
+            return 0
         layer, slot = found
         layer.counts[slot] -= 1  # type: ignore
         self._inserted_elements -= 1
-        if layer.counts[slot] == 0:  # type: ignore
+        count = layer.counts[slot]  # type: ignore
+        if count == 0:
             layer.clear(slot)
             self._unique_elements -= 1
-        return True
+        return count
 
 
 class CountingCuckooBin:
