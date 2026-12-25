@@ -9,7 +9,7 @@ from struct import Struct
 from struct import error as StructError
 
 from probables.constants import UINT64_T_MAX
-from probables.exceptions import InitializationError, NotSupportedError
+from probables.exceptions import InitializationError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, hll_hash64
 from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
 
@@ -193,11 +193,19 @@ class HyperLogLog:
         return self._alpha_mm() / indicator
 
     def merge(self, second: "HyperLogLog") -> None:
-        """Merge the `second` HyperLogLog into the first"""
+        """Merge the `second` HyperLogLog into the first
+
+        Args:
+            second (HyperLogLog): The HyperLogLog to merge
+        Raises:
+            TypeError: When `second` is not a HyperLogLog
+            SimilarityError: When the precision or hash function differ"""
+        if not isinstance(second, HyperLogLog):
+            raise TypeError("Unable to merge a HyperLogLog with provided type")
         if self.precision != second.precision:
-            raise NotSupportedError("Unable to merge HyperLogLogs with different precision values")
+            raise SimilarityError("Unable to merge HyperLogLogs with different precision values")
         if self._hash_function("test", 0) != second._hash_function("test", 0):
-            raise NotSupportedError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
 
         for idx, value in second._register_items():
             if value > self._registers[idx]:
@@ -234,7 +242,7 @@ class HyperLogLog:
 
     def _set_precision(self, precision: int) -> None:
         """Set the sketch precision"""
-        if precision < 4 or precision > 20:
+        if isinstance(precision, bool) or not isinstance(precision, int) or precision < 4 or precision > 20:
             raise InitializationError("HyperLogLog: precision must be between 4 and 20")
         self.__precision = precision
 

@@ -1064,5 +1064,64 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(0, sketch.elements_added)
 
 
+class TestHashCount(unittest.TestCase):
+    def test_alt_methods_need_one_hash_per_row(self):
+        """too few hashes updated only some rows; too many raised IndexError"""
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("a", 5)
+        for hashes in (cms.hashes("a")[:2], cms.hashes("a", 7)):
+            with self.subTest(n=len(hashes)):
+                self.assertRaises(CountMinSketchError, cms.add_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.remove_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.check_alt, hashes)
+        self.assertEqual(cms.check("a"), 5)
+
+
+class TestStreamThresholdValidation(unittest.TestCase):
+    def test_threshold_must_be_an_integer(self):
+        """a threshold that is not an integer is rejected up front (it failed on the first add)"""
+        for threshold in (None, "10", 1.5, True):
+            with self.subTest(threshold=threshold):
+                self.assertRaises(InitializationError, StreamThreshold, width=10, depth=2, threshold=threshold)
+        self.assertEqual(StreamThreshold(width=10, depth=2, threshold=-1).threshold, -1)
+
+
+class TestTrackedElementsAreCopies(unittest.TestCase):
+    def test_heavy_hitters_copy(self):
+        """changing the returned heavy hitters does not change the sketch (it corrupted it)"""
+        hh = HeavyHitters(num_hitters=2, width=100, depth=3)
+        hh.add("a", 5)
+        hh.add("b", 3)
+        hh.heavy_hitters.clear()
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "b": 3})
+        hh.add("c", 10)
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "c": 10})
+
+    def test_meets_threshold_copy(self):
+        """changing the returned elements does not change the sketch"""
+        st = StreamThreshold(threshold=2, width=100, depth=3)
+        st.add("a", 5)
+        st.meets_threshold.clear()
+        self.assertEqual(st.meets_threshold, {"a": 5})
+
+
+class TestCountMinSketchLoadValidation(unittest.TestCase):
+    def test_cms_frombytes_wrong_size(self):
+        """truncated data, a zero width, or another structure's export raises InitializationError"""
+        from struct import pack
+
+        from probables import BloomFilter
+
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("this is a test")
+        data = bytes(cms)
+        zero_width = pack("IIq", 0, 5, 0)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[4:], data + b"\x00" * 4, zero_width, bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, CountMinSketch.frombytes, bad)
+                self.assertRaises(InitializationError, HeavyHitters.frombytes, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

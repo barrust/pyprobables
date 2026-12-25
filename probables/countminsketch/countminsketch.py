@@ -11,6 +11,7 @@ from mmap import mmap
 from numbers import Number
 from pathlib import Path
 from struct import Struct
+from struct import error as StructError
 
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError
@@ -304,8 +305,18 @@ class CountMinSketch:
             hashes (list): The hashes representing the element to check
         Returns:
             int: The number of times the element was likely inserted"""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         return self.__query_method([self._bins[i] for i in bins])
+
+    def _bins_for(self, hashes: HashResultsT) -> list[int]:
+        """list(int): the bin in each row for the hashes of an element
+
+        Raises:
+            CountMinSketchError: If there is not exactly one hash per row (`depth` hashes)"""
+        if len(hashes) != self.depth:
+            msg = f"Count-Min Sketch: expected {self.depth} hashes (one per row), got {len(hashes)}"
+            raise CountMinSketchError(msg)
+        return [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
 
     def export(self, file: Path | str | IOBase | mmap) -> None:
         """Export the count-min sketch to disk
@@ -376,7 +387,7 @@ class CountMinSketch:
 
         Every new value is calculated and clamped before any is written, so a count that would
         pass a limit (num_els can be negative for either) cannot leave rows partly updated."""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         counts = self._bins
         vals = [counts[x] + num_els for x in bins]
         if num_els >= 0:
@@ -408,12 +419,19 @@ class CountMinSketch:
     def _parse_footer(cls, file: BytesLike) -> tuple[int, int, int]:
         """return width, depth and elements added, in that order"""
         offset = cls.__FOOTER_STRUCT.size
-        width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        try:
+            width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
         return width, depth, elements_added
 
     def _parse_bytes(self, file: BytesLike):
         """parse bytes or a mapped file to setup the CountMin-Sketch"""
         width, depth, els_added = self._parse_footer(file)
+        expected = self.__BASIC_BIN_STRUCT.size * width * depth + self.__FOOTER_STRUCT.size
+        if width < 1 or depth < 1 or len(file) != expected:
+            msg = f"{self.__class__.__name__}: the data is {len(file)} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
         self.__width = width
         self.__depth = depth
         self.__elements_added = els_added
@@ -611,8 +629,8 @@ class HeavyHitters(CountMinSketch):
         """dict: Return the heavy hitters, or most common elements
 
         Note:
-            Not settable"""
-        return self.__top_x
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__top_x)
 
     @property
     def number_heavy_hitters(self) -> int:
@@ -744,6 +762,8 @@ class StreamThreshold(CountMinSketch):
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
+        if isinstance(threshold, bool) or not isinstance(threshold, int):
+            raise InitializationError("StreamThreshold: threshold must be an integer")
         super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
@@ -776,8 +796,11 @@ class StreamThreshold(CountMinSketch):
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that meet the required threshold (with value)"""
-        return self.__meets_threshold
+        """dict: Those keys that meet the required threshold (with value)
+
+        Note:
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__meets_threshold)
 
     @property
     def threshold(self) -> int:

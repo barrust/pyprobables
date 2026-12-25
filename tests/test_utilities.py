@@ -27,6 +27,18 @@ from tests.utilities import _version_tuple, different_hash, fail_after  # noqa: 
 DELETE_TEMP_FILES = True
 
 
+class TestExports(unittest.TestCase):
+    def test_every_exception_is_exported(self):
+        """every exception class can be imported from probables and is in __all__"""
+        import probables
+        from probables import exceptions
+
+        for name, obj in vars(exceptions).items():
+            if isinstance(obj, type) and issubclass(obj, Exception):
+                self.assertIs(getattr(probables, name, None), obj, name)
+                self.assertIn(name, probables.__all__)
+
+
 class TestProbablesUtilities(unittest.TestCase):
     """test the utilities for pyprobables"""
 

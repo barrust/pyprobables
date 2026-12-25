@@ -1,5 +1,20 @@
 # PyProbables Changelog
 
+### Version 0.7.4 (unreleased)
+
+* `BloomFilter`, `CountingBloomFilter`, `BloomFilterOnDisk`, `ExpandingBloomFilter`, `RotatingBloomFilter` and `CountMinSketch` loaders check that the data is exactly the array its footer describes plus the footer, as the C libraries do; truncated data and other structures' exports loaded silently with wrong contents. Invalid data raises `InitializationError` instead of `struct.error`, `ZeroDivisionError`, `OverflowError` or `binascii.Error`
+* Fix: `CountingBloomFilter.intersection` added the two counts; it now keeps the smaller one
+* Fix: `frombytes` on a subclass of `BloomFilter`, `CountingBloomFilter`, `ExpandingBloomFilter` or `RotatingBloomFilter` returned the base class
+* Fix: a `RotatingBloomFilter` loaded with a smaller `max_queue_size` kept every Bloom Filter; the oldest are dropped on load
+* Fix: an invalid `hex_string` was silently ignored, building an empty filter; it now raises `InitializationError`
+* Fix: changing the dict returned by `HeavyHitters.heavy_hitters` or `StreamThreshold.meets_threshold` corrupted the sketch; they now return copies
+* `HyperLogLog` and `HyperLogLogPlusPlus` `merge` raise `TypeError` for a non-sketch argument and `SimilarityError` for a precision or hash function mismatch, like the other structures (was `AttributeError` or `NotSupportedError`)
+* `CountMinSketchError` and `QuotientFilterError` can be imported from `probables`
+* Count-Min Sketch `add_alt`, `remove_alt` and `check_alt` require one hash per row; fewer silently used only some rows, more raised `IndexError`. Both raise `CountMinSketchError`
+* `StreamThreshold` rejects a `threshold` that is not an integer, and `HyperLogLog`/`HyperLogLogPlusPlus` a `precision` that is not one, with `InitializationError` (they failed later with unrelated `TypeError`s)
+* `BloomFilterOnDisk.export` writes to an open file like the other filters, and `export(None)` raises `TypeError` instead of doing nothing
+* Fix: a `BloomFilterOnDisk` whose construction failed reported an ignored `AttributeError` when it was garbage collected
+
 ### Version 0.7.3
 
 * Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026; see [#179](https://github.com/barrust/pyprobables/pull/179)
