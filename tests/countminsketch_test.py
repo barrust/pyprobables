@@ -1064,6 +1064,19 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(0, sketch.elements_added)
 
 
+class TestHashCount(unittest.TestCase):
+    def test_alt_methods_need_one_hash_per_row(self):
+        """too few hashes updated only some rows; too many raised IndexError"""
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("a", 5)
+        for hashes in (cms.hashes("a")[:2], cms.hashes("a", 7)):
+            with self.subTest(n=len(hashes)):
+                self.assertRaises(CountMinSketchError, cms.add_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.remove_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.check_alt, hashes)
+        self.assertEqual(cms.check("a"), 5)
+
+
 class TestTrackedElementsAreCopies(unittest.TestCase):
     def test_heavy_hitters_copy(self):
         """changing the returned heavy hitters does not change the sketch (it corrupted it)"""

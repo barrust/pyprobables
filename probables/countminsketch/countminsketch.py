@@ -305,8 +305,18 @@ class CountMinSketch:
             hashes (list): The hashes representing the element to check
         Returns:
             int: The number of times the element was likely inserted"""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         return self.__query_method([self._bins[i] for i in bins])
+
+    def _bins_for(self, hashes: HashResultsT) -> list[int]:
+        """list(int): the bin in each row for the hashes of an element
+
+        Raises:
+            CountMinSketchError: If there is not exactly one hash per row (`depth` hashes)"""
+        if len(hashes) != self.depth:
+            msg = f"Count-Min Sketch: expected {self.depth} hashes (one per row), got {len(hashes)}"
+            raise CountMinSketchError(msg)
+        return [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
 
     def export(self, file: Path | str | IOBase | mmap) -> None:
         """Export the count-min sketch to disk
@@ -377,7 +387,7 @@ class CountMinSketch:
 
         Every new value is calculated and clamped before any is written, so a count that would
         pass a limit (num_els can be negative for either) cannot leave rows partly updated."""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         counts = self._bins
         vals = [counts[x] + num_els for x in bins]
         if num_els >= 0:
