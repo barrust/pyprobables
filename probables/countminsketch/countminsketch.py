@@ -125,12 +125,7 @@ class CountMinSketch:
     def __str__(self) -> str:
         """string representation of the count min sketch"""
         msg = (
-            "Count-Min Sketch:\n"
-            "\tWidth: {0}\n"
-            "\tDepth: {1}\n"
-            "\tConfidence: {2}\n"
-            "\tError Rate: {3}\n"
-            "\tElements Added: {4}"
+            "Count-Min Sketch:\n\tWidth: {0}\n\tDepth: {1}\n\tConfidence: {2}\n\tError Rate: {3}\n\tElements Added: {4}"
         )
         return msg.format(
             self.width,

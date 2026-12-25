@@ -297,7 +297,7 @@ class TestHyperLogLog(unittest.TestCase):
 
         estimate = hll.estimate()
         self.assertTrue(math.isfinite(estimate))
-        self.assertLessEqual(estimate, float((1 << 64)))
+        self.assertLessEqual(estimate, float(1 << 64))
 
     def test_hll_merge_associative_commutative(self):
         """Test merge operation associativity and commutativity"""
