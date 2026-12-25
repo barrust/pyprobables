@@ -284,6 +284,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
             hash_function=hash_function,
         )
         self._queue_size = max_queue_size
+        self._trim_queue()
 
     @classmethod
     def frombytes(  # type:ignore
@@ -299,11 +300,15 @@ class RotatingBloomFilter(ExpandingBloomFilter):
             RotatingBloomFilter: A Bloom Filter object
         """
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
-        blm = RotatingBloomFilter(
-            est_elements=1, false_positive_rate=0.5, max_queue_size=max_queue_size, hash_function=hash_function
-        )
+        blm = cls(est_elements=1, false_positive_rate=0.5, max_queue_size=max_queue_size, hash_function=hash_function)
         blm._load_bytes(b)
+        blm._trim_queue()
         return blm
+
+    def _trim_queue(self) -> None:
+        """drop the oldest Bloom Filters of a loaded queue that is longer than `max_queue_size`"""
+        if len(self._blooms) > self._queue_size:
+            del self._blooms[: len(self._blooms) - self._queue_size]
 
     @property
     def max_queue_size(self) -> int:

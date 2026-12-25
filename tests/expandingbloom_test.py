@@ -326,6 +326,41 @@ class TestRotatingBloomFilter(unittest.TestCase):
             self.assertEqual(blm2.elements_added, 15)
 
 
+class TestRotatingBloomFilterLoad(unittest.TestCase):
+    def _queue_of_four(self):
+        blm = RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, max_queue_size=5)
+        for i in range(40):
+            blm.add(str(i))
+        self.assertEqual(blm.current_queue_size, 4)
+        return blm
+
+    def test_rbf_frombytes_trims_queue(self):
+        """loading with a smaller max_queue_size keeps only the newest Bloom Filters"""
+        blm = self._queue_of_four()
+        loaded = RotatingBloomFilter.frombytes(bytes(blm), max_queue_size=2)
+        self.assertEqual(loaded.current_queue_size, 2)
+        self.assertTrue(loaded.check("39"))  # newest elements are kept
+        self.assertFalse(loaded.check("0"))  # oldest Bloom Filters were dropped
+
+    def test_rbf_load_file_trims_queue(self):
+        """loading a file with a smaller max_queue_size keeps only the newest Bloom Filters"""
+        blm = self._queue_of_four()
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".rbf", delete=DELETE_TEMP_FILES) as fobj:
+            blm.export(fobj.name)
+            loaded = RotatingBloomFilter(filepath=fobj.name, max_queue_size=2)
+        self.assertEqual(loaded.current_queue_size, 2)
+        self.assertTrue(loaded.check("39"))
+
+    def test_rbf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyRotating(RotatingBloomFilter):
+            pass
+
+        loaded = MyRotating.frombytes(bytes(self._queue_of_four()), max_queue_size=5)
+        self.assertIs(type(loaded), MyRotating)
+
+
 class TestExpandingBloomFilterReviewFixes(unittest.TestCase):
     """Regression tests for issues found in code review"""
 
