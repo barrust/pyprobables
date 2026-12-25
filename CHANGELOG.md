@@ -10,6 +10,9 @@
 * Fix: changing the dict returned by `HeavyHitters.heavy_hitters` or `StreamThreshold.meets_threshold` corrupted the sketch; they now return copies
 * `HyperLogLog` and `HyperLogLogPlusPlus` `merge` raise `TypeError` for a non-sketch argument and `SimilarityError` for a precision or hash function mismatch, like the other structures (was `AttributeError` or `NotSupportedError`)
 * `CountMinSketchError` and `QuotientFilterError` can be imported from `probables`
+* Count-Min Sketch `add_alt`, `remove_alt` and `check_alt` require one hash per row; fewer silently used only some rows, more raised `IndexError`. Both raise `CountMinSketchError`
+* `StreamThreshold` rejects a `threshold` that is not an integer, and `HyperLogLog`/`HyperLogLogPlusPlus` a `precision` that is not one, with `InitializationError` (they failed later with unrelated `TypeError`s)
+* `BloomFilterOnDisk.export` writes to an open file like the other filters, and `export(None)` raises `TypeError` instead of doing nothing
 
 ### Version 0.7.3
 
