@@ -10,10 +10,12 @@ from probables.blooms import (
 from probables.countminsketch import CountMeanMinSketch, CountMeanSketch, CountMinSketch, HeavyHitters, StreamThreshold
 from probables.cuckoo import CountingCuckooFilter, CuckooFilter
 from probables.exceptions import (
+    CountMinSketchError,
     CuckooFilterFullError,
     InitializationError,
     NotSupportedError,
     ProbablesBaseException,
+    QuotientFilterError,
     RotatingBloomFilterError,
     SimilarityError,
 )
@@ -54,4 +56,6 @@ __all__ = [
     "CountingQuotientFilter",
     "Bitarray",
     "SimilarityError",
+    "CountMinSketchError",
+    "QuotientFilterError",
 ]
