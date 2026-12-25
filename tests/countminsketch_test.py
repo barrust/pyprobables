@@ -70,7 +70,11 @@ class TestCountMinSketch(unittest.TestCase):
         self.assertEqual(cms.query_type, "mean-min")
         cms.query_type = "mean"
         self.assertEqual(cms.query_type, "mean")
-        cms.query_type = "unknown"
+        cms.query_type = "MIN"
+        self.assertEqual(cms.query_type, "min")
+        for bad in ("unknown", "mena", 5):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):  # it fell back to 'min', hiding typos
+                cms.query_type = bad  # type: ignore[assignment]
         self.assertEqual(cms.query_type, "min")
 
     def test_cms_add_single(self):
@@ -941,6 +945,19 @@ class TestStreamThreshold(unittest.TestCase):
         st1 = StreamThreshold(threshold=1000, width=1000, depth=5)
         st2 = StreamThreshold(threshold=1000, width=1000, depth=5)
         self.assertRaises(NotSupportedError, lambda: st1.join(st2))
+
+
+class TestTrackedQueryType(unittest.TestCase):
+    def test_tracked_sketches_cannot_change_query_type(self):
+        """changing the query type left the tracked counts computed with the old one"""
+        hh = HeavyHitters(num_hitters=2, width=100, depth=3)
+        st = StreamThreshold(threshold=2, width=100, depth=3)
+        for sketch in (hh, st):
+            with self.subTest(cls=type(sketch).__name__):
+                sketch.query_type = "min"  # the same value is fine
+                with self.assertRaises(NotSupportedError):
+                    sketch.query_type = "mean"
+                self.assertEqual(sketch.query_type, "min")
 
 
 class TestCountMinSketchReviewFixes(unittest.TestCase):
