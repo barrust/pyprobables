@@ -28,14 +28,13 @@ classifiers = [
     "Topic :: Utilities",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 [tool.setuptools.dynamic]
 version = { attr = "probables.__version__" }
@@ -52,7 +51,7 @@ include = ["probables", "probables.*"]
 include = ["pyproject.toml", "probables/**/*.py", "probables/*.py", "tests/*.py", "scripts/*.py", "docs/source/conf.py"]
 extend-exclude = ["probables/hyperloglog/hllpp_bias_data.py"]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = [

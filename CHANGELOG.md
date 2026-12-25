@@ -1,5 +1,9 @@
 # PyProbables Changelog
 
+### Version 0.7.3 (unreleased)
+
+* Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026
+
 ### Version 0.7.2
 
 * `HyperLogLog` and `HyperLogLogPlusPlus`; see [#150](https://github.com/barrust/pyprobables/pull/150)
