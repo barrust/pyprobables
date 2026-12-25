@@ -211,7 +211,8 @@ class CountMinSketch:
             Valid values:
                 * 'min' or None
                 * 'mean'
-                * 'mean-min'"""
+                * 'mean-min'
+            HeavyHitters and StreamThreshold cannot change it, since their tracked counts depend on it"""
         if self.__query_method == self.__mean_query:
             return "mean"
         if self.__query_method == self.__mean_min_query:
@@ -220,20 +221,29 @@ class CountMinSketch:
 
     @query_type.setter
     def query_type(self, val: str):
-        """set to min query Options='min', 'mean', 'mean-min'
-        other values are set to min
+        """set to min query Options='min' (or None), 'mean', 'mean-min'
         setting to mean is converting to a Count-Mean Sketch
-        setting to mean-min is converting to a Count-Mean-Min Sketch"""
-        if val is None:
-            self.__query_method = self.__min_query
-            return
-        val = val.lower()
+        setting to mean-min is converting to a Count-Mean-Min Sketch
+
+        Raises:
+            ValueError: For any other value (it fell back to 'min', hiding typos)"""
+        val = self._normalize_query_type(val)
         if val == "mean":
             self.__query_method = self.__mean_query
         elif val == "mean-min":
             self.__query_method = self.__mean_min_query
         else:
             self.__query_method = self.__min_query
+
+    @staticmethod
+    def _normalize_query_type(val: str | None) -> str:
+        """str: the query type for `val` ('min' for None), or raise ValueError"""
+        if val is None:
+            return "min"
+        query = val.lower() if isinstance(val, str) else val
+        if query not in ("min", "mean", "mean-min"):
+            raise ValueError(f"Count-Min Sketch: query_type must be 'min', 'mean' or 'mean-min', not {val!r}")
+        return query
 
     def clear(self) -> None:
         """Reset the count-min sketch to an empty state"""
@@ -619,6 +629,18 @@ class HeavyHitters(CountMinSketch):
         )
 
     @property
+    def query_type(self) -> str:
+        """str: The name of the query type being used; it cannot be changed"""
+        return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
+
+    @query_type.setter
+    def query_type(self, val: str):
+        """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
+        if self._normalize_query_type(val) != self.query_type:
+            msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"
+            raise NotSupportedError(msg)
+
+    @property
     def heavy_hitters(self) -> dict[str, int]:
         """dict: Return the heavy hitters, or most common elements
 
@@ -656,10 +678,15 @@ class HeavyHitters(CountMinSketch):
             num_els (int): The number of instances to add
         Returns:
             int: Number of times key has been inserted
+        Raises:
+            NotSupportedError: If num_els is negative; lowering a count is a removal, which the \
+                heavy hitters cannot track
         Note:
             Different key signature than the normal :class:`CountMinSketch`
         Note:
             Override function"""
+        if num_els < 0:
+            raise NotSupportedError("HeavyHitters: num_els cannot be negative, as removing is not supported")
         res = super().add_alt(hashes, num_els)
 
         # Update the heavy hitters. Once full, __smallest is a lower bound on the smallest tracked
@@ -668,8 +695,6 @@ class HeavyHitters(CountMinSketch):
         top_x = self.__top_x
         if key in top_x:  # already tracked: update it
             top_x[key] = res
-            if res < self.__smallest:  # a negative num_els can lower a count
-                self.__smallest = res
         elif self.__top_x_size < self.__num_hitters:  # still have room
             top_x[key] = res
             self.__top_x_size = len(top_x)
@@ -790,6 +815,18 @@ class StreamThreshold(CountMinSketch):
         )
 
     @property
+    def query_type(self) -> str:
+        """str: The name of the query type being used; it cannot be changed"""
+        return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
+
+    @query_type.setter
+    def query_type(self, val: str):
+        """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
+        if self._normalize_query_type(val) != self.query_type:
+            msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"
+            raise NotSupportedError(msg)
+
+    @property
     def meets_threshold(self) -> dict[str, int]:
         """dict: Those keys that meet the required threshold (with value)"""
         return self.__meets_threshold
@@ -832,6 +869,8 @@ class StreamThreshold(CountMinSketch):
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
             self.__meets_threshold[key] = res
+        else:  # a negative num_els can drop a tracked key below the threshold
+            self.__meets_threshold.pop(key, None)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore

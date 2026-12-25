@@ -13,6 +13,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingBloomFilter  # noqa: E402
+from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
 from tests.utilities import calc_file_md5, different_hash  # noqa: E402
 
@@ -536,8 +537,18 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
         for i in range(100):
             blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+        # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+        self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
+
+
+class TestCountingBloomNegativeCounts(unittest.TestCase):
+    def test_negative_num_els_rejected(self):
+        """negative counts raise (add acted as remove, and a large one raised OverflowError partway)"""
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("x", 3)
+        self.assertRaises(ValueError, blm.add, "x", -2)
+        self.assertRaises(ValueError, blm.remove, "x", -2)
+        self.assertEqual(blm.check("x"), 3)
 
 
 class TestCountingBloomFilterReviewFixes(unittest.TestCase):

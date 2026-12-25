@@ -18,6 +18,7 @@ from struct import Struct
 from textwrap import wrap
 from typing import Union
 
+from probables.constants import UINT64_T_MAX
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, is_hex_string, is_valid_file, resolve_path
@@ -346,10 +347,11 @@ class BloomFilter:
         Returns:
             int: Number of elements estimated to be inserted
         Note:
-            Returns -1 if all bits in the Bloom filter are set"""
+            Returns UINT64_T_MAX if all bits in the Bloom filter are set (too many elements to estimate),
+            as the C library does"""
         setbits = self._cnt_number_bits_set()
         if setbits >= self.number_bits:
-            return -1  # not sure this is the "best", but it would signal something is wrong
+            return UINT64_T_MAX
         log_n = math.log(1 - (float(setbits) / float(self.number_bits)))
         tmp = float(self.number_bits) / float(self.number_hashes)
         return int(-1 * tmp * log_n)

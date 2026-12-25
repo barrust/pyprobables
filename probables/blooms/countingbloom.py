@@ -145,7 +145,11 @@ class CountingBloomFilter(BloomFilter):
             hashes (list): A list of integers representing the key to insert
             num_els (int): Number of times to insert the element
         Returns:
-            int: Maximum number of insertions"""
+            int: Maximum number of insertions
+        Raises:
+            ValueError: If num_els is negative"""
+        if num_els < 0:
+            raise ValueError("Counting Bloom Filter: num_els cannot be negative; use remove")
         # NOTE: an index is incremented each time it appears in the hashes, as in the C version
         #       (https://github.com/barrust/counting_bloom), capped at UINT32_T_MAX
         for k, times in self._index_counts(hashes).items():
@@ -189,7 +193,11 @@ class CountingBloomFilter(BloomFilter):
             hashes (list): A list of integers representing the key to remove
             num_els (int): Number of times to remove the element
         Returns:
-            int: Maximum number of insertions after the removal"""
+            int: Maximum number of insertions after the removal
+        Raises:
+            ValueError: If num_els is negative"""
+        if num_els < 0:
+            raise ValueError("Counting Bloom Filter: num_els cannot be negative; use add")
 
         counts = self._index_counts(hashes)
         # an index appearing more than once loses that many per removal, and indices at
