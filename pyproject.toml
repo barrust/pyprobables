@@ -48,9 +48,6 @@ Documentation = "https://pyprobables.readthedocs.io/"
 [tool.setuptools.packages.find]
 include = ["probables", "probables.*"]
 
-[tool.flit.module]
-name = "probables"
-
 [tool.ruff]
 include = ["pyproject.toml", "probables/**/*.py", "probables/*.py", "tests/*.py", "scripts/*.py", "docs/source/conf.py"]
 extend-exclude = ["probables/hyperloglog/hllpp_bias_data.py"]
