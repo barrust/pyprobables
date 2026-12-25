@@ -85,13 +85,20 @@ class TestCountingCuckooFilter(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 
         self.assertTrue(cko.check("this is a test"))
         self.assertFalse(cko.check("this is another test"))
         self.assertTrue(cko.check("this is yet another test"))
+
+    def test_c_cuckoo_filter_add_remove_return_counts(self):
+        """add and remove return the count, like the other counting structures (remove returned a bool)"""
+        cko = CountingCuckooFilter()
+        self.assertEqual([cko.add("a") for _ in range(2)], [1, 2])
+        self.assertEqual([cko.remove("a") for _ in range(3)], [1, 0, 0])
+        self.assertEqual(cko.remove("never added"), 0)
 
     def test_c_cuckoo_filter_rmv_miss(self):
         """test removing from the counting cuckoo filter when not present"""
@@ -486,7 +493,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 
