@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* Bloom filter `est_elements` must be an integer (NumPy integers work; floats and `bool` raise `InitializationError`); a float built a filter whose export then failed. `ExpandingBloomFilter` and `RotatingBloomFilter` require both `est_elements` and `false_positive_rate` unless loading a file (`est_elements` defaulted to 100)
 * `BloomFilterOnDisk` loads a non-empty file at `filepath` instead of overwriting it with a new filter when `est_elements` and `false_positive_rate` are given, so reopening a filter the same way it was created keeps its data
 * A `filepath` that does not exist raises `InitializationError` in `BloomFilter`, `CountingBloomFilter`, `ExpandingBloomFilter`, `RotatingBloomFilter` and the Count-Min Sketch classes, as it already did for the cuckoo filters and HyperLogLog; they silently built an empty object, even when `filepath` was mistyped. To load a file only if it exists, check first, e.g. `BloomFilter(filepath=p) if p.exists() else BloomFilter(n, fpr)`
 * `QuotientFilter` and `CountingQuotientFilter` mix the hash before using its lower 32 bits, and default to the 64 bit `fnv_1a` (was `fnv_1a_32`). The lower bits of a 64 bit hash such as `fnv_1a` made long clusters (1,771 slots for 2,500 elements in 4,096 slots, against 56 now) and slowed every operation. `get_hashes()` values change; `*_alt` methods take the mixed value, the one `get_hashes()` returns

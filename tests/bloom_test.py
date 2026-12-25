@@ -13,7 +13,13 @@ this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
-from probables import BloomFilter, BloomFilterOnDisk, CountingBloomFilter, ExpandingBloomFilter  # noqa: E402
+from probables import (  # noqa: E402
+    BloomFilter,
+    BloomFilterOnDisk,
+    CountingBloomFilter,
+    ExpandingBloomFilter,
+    RotatingBloomFilter,
+)
 from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError  # noqa: E402
 from probables.hashes import hash_with_depth_int  # noqa: E402
@@ -437,7 +443,7 @@ class TestBloomFilter(unittest.TestCase):
         try:
             runner()
         except InitializationError as ex:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             self.assertEqual(str(ex), msg)
         else:
             self.assertEqual(True, False)
@@ -458,6 +464,27 @@ class TestBloomFilter(unittest.TestCase):
         else:
             self.assertEqual(True, False)
 
+    def test_estimated_els_must_be_an_integer(self):
+        """floats and bools are rejected (10.5 built a filter whose export failed); numpy-style ints work"""
+        for est in (10.5, 10.0, True):
+            with self.subTest(est=est):
+                self.assertRaises(InitializationError, BloomFilter, est_elements=est, false_positive_rate=0.1)
+                self.assertRaises(InitializationError, CountingBloomFilter, est_elements=est, false_positive_rate=0.1)
+
+        class IndexInt:  # behaves like a numpy integer
+            def __index__(self):
+                return 10
+
+        self.assertEqual(BloomFilter(est_elements=IndexInt(), false_positive_rate=0.1).estimated_elements, 10)
+
+    def test_expanding_needs_both_params(self):
+        """Expanding and Rotating Bloom Filters need both sizing parameters (est_elements defaulted to 100)"""
+        for cls in (ExpandingBloomFilter, RotatingBloomFilter):
+            with self.subTest(cls=cls.__name__):
+                self.assertRaises(InitializationError, cls, false_positive_rate=0.01)
+                self.assertRaises(InitializationError, cls, est_elements=10)
+                self.assertRaises(InitializationError, cls)
+
     def test_invalid_estimated_els_2(self):
         """test if invalid estimated elements provided is non numeric"""
 
@@ -469,7 +496,7 @@ class TestBloomFilter(unittest.TestCase):
         try:
             runner()
         except InitializationError as ex:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             self.assertEqual(str(ex), msg)
         else:
             self.assertEqual(True, False)

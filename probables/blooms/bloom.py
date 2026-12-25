@@ -5,6 +5,7 @@ URL: https://github.com/barrust/bloom
 """
 
 import math
+import operator
 import os
 from array import array
 from binascii import hexlify, unhexlify
@@ -456,10 +457,14 @@ class BloomFilter:
     # More private functions
     @classmethod
     def _get_optimized_params(cls, estimated_elements: int, false_positive_rate: float) -> tuple[float, int, int]:
-        valid_prms = isinstance(estimated_elements, Number) and estimated_elements > 0
+        try:  # an integer, including numpy integers, but not a bool or a float
+            valid_prms = not isinstance(estimated_elements, bool) and operator.index(estimated_elements) > 0
+        except TypeError:
+            valid_prms = False
         if not valid_prms:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             raise InitializationError(msg)
+        estimated_elements = operator.index(estimated_elements)  # so math below works on an int
         valid_prms = isinstance(false_positive_rate, Number) and 0.0 < false_positive_rate < 1.0
         if not valid_prms:
             msg = "Bloom: false positive rate must be between 0.0 and 1.0"
@@ -487,7 +492,7 @@ class BloomFilter:
         n_bits: int,
         hash_func: HashFuncT | None,
     ) -> None:
-        self._est_elements = est_els
+        self._est_elements = operator.index(est_els)
         self._fpr = fpr
         self._bloom_length = math.ceil(n_bits / self._bits_per_elm)
         if hash_func is not None:

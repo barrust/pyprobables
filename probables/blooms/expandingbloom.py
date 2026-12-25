@@ -51,6 +51,9 @@ class ExpandingBloomFilter:
         hash_function: HashFuncT | None = None,
     ):
         """initialize"""
+        if filepath is None and (est_elements is None or false_positive_rate is None):
+            msg = f"{self.__class__.__name__}: est_elements and false_positive_rate are required without a filepath"
+            raise InitializationError(msg)
         self._blooms = []  # type: ignore
         self.__fpr = false_positive_rate if false_positive_rate is not None else 0.0
         self.__est_elements = est_elements if est_elements is not None else 100
