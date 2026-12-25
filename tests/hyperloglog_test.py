@@ -17,7 +17,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import HyperLogLog, HyperLogLogPlusPlus  # noqa: E402
-from probables.exceptions import InitializationError, NotSupportedError  # noqa: E402
+from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
 
 DELETE_TEMP_FILES = True
@@ -110,7 +110,8 @@ class TestHyperLogLog(unittest.TestCase):
         """Test HyperLogLog merge errors"""
         first = HyperLogLog(precision=10)
         second = HyperLogLog(precision=12)
-        self.assertRaises(NotSupportedError, lambda: first.merge(second))
+        self.assertRaises(SimilarityError, lambda: first.merge(second))
+        self.assertRaises(TypeError, lambda: first.merge(object()))  # was AttributeError
 
     def test_hll_custom_hash_option(self):
         """Test providing a custom hash function"""
@@ -130,7 +131,7 @@ class TestHyperLogLog(unittest.TestCase):
 
         self.assertGreaterEqual(custom_hll.cardinality(), 900)
         self.assertLessEqual(custom_hll.cardinality(), 1100)
-        self.assertRaises(NotSupportedError, lambda: default_hll.merge(custom_hll))
+        self.assertRaises(SimilarityError, lambda: default_hll.merge(custom_hll))
 
     def test_hll_merge_compatibility_custom_hash(self):
         """Test merge succeeds with matching custom hash functions"""

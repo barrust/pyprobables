@@ -16,7 +16,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import HyperLogLog, HyperLogLogPlusPlus  # noqa: E402
-from probables.exceptions import InitializationError, NotSupportedError  # noqa: E402
+from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
 from probables.hyperloglog.hllpp_bias_data import (  # noqa: E402
     BIAS_DATA,
@@ -763,13 +763,17 @@ class TestHyperLogLogPlusPlusMerge(unittest.TestCase):
         """merging something that is not a sketch, or has another precision or hash, raises"""
         hllpp = self._sketch("h", 10)
         cases = [
-            (object(), "Unable to merge with provided type"),
-            (HyperLogLogPlusPlus(precision=12), "Unable to merge HyperLogLogPlusPlus with different precision values"),
-            (HyperLogLogPlusPlus(precision=14, hash_function=fnv_1a), "Hash functions do not match"),
+            (object(), TypeError, "Unable to merge with provided type"),
+            (
+                HyperLogLogPlusPlus(precision=12),
+                SimilarityError,
+                "Unable to merge HyperLogLogPlusPlus with different precision values",
+            ),
+            (HyperLogLogPlusPlus(precision=14, hash_function=fnv_1a), SimilarityError, "Hash functions do not match"),
         ]
-        for other, message in cases:
+        for other, error, message in cases:
             with self.subTest(message):
-                with self.assertRaises(NotSupportedError) as context:
+                with self.assertRaises(error) as context:
                     hllpp.merge(other)  # type: ignore[arg-type]
                 self.assertEqual(message, str(context.exception))
         self.assertEqual(10, hllpp.cardinality())
