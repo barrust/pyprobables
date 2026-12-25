@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* The pre-hashed argument of the `*_alt` methods of `HyperLogLog`, `HyperLogLogPlusPlus`, `QuotientFilter` and `CountingQuotientFilter` is named `hash_value` (it was `_hash`, or `value` in `HyperLogLogPlusPlus`); only calls that pass it by keyword change
 * `CuckooFilter.load_factor` is a property, as on the quotient filters; write `cko.load_factor` instead of `cko.load_factor()`
 * `CuckooFilter` and `CountingCuckooFilter` support `len()` (the number of elements added, with repeats for the counting filter), so an empty filter is falsy, like the quotient filters and HyperLogLog
 * `CountingCuckooFilter.remove()` returns the count after removing (0 if absent) instead of `True`/`False`, and `add()` returns the new count, like `CountingBloomFilter` and `CountingQuotientFilter`; `if ccf.remove(key):` is now false when the last copy is removed

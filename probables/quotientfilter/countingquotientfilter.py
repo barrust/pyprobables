@@ -285,11 +285,11 @@ class CountingQuotientFilter:
                 available in which to insert"""
         return self.add_alt(_fmix64(self._hash_func(key, 0)), num_els)
 
-    def add_alt(self, _hash: int, num_els: int = 1) -> int:
+    def add_alt(self, hash_value: int, num_els: int = 1) -> int:
         """Add the pre-hashed value to the counting quotient filter
 
         Args:
-            _hash (int): The hash of the element to add
+            hash_value (int): The hash of the element to add
             num_els (int): The number of times to add it
         Returns:
             int: The count of the element after adding it
@@ -297,7 +297,7 @@ class CountingQuotientFilter:
             QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
                 available in which to insert"""
         self.__check_num_els(num_els)
-        return self._update(_hash & _HASH_MASK, num_els)
+        return self._update(hash_value & _HASH_MASK, num_els)
 
     def check(self, key: KeyT) -> int:
         """Check how many times the key was likely added
@@ -308,15 +308,15 @@ class CountingQuotientFilter:
             int: The count of the element; 0 if it was definitely not added"""
         return self.check_alt(_fmix64(self._hash_func(key, 0)))
 
-    def check_alt(self, _hash: int) -> int:
+    def check_alt(self, hash_value: int) -> int:
         """Check how many times the pre-hashed value was likely added
 
         Args:
-            _hash (int): The hash of the element to check
+            hash_value (int): The hash of the element to check
         Returns:
             int: The count of the element; 0 if it was definitely not added"""
-        _hash &= _HASH_MASK
-        quot, rem = _hash >> self._r, _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        quot, rem = hash_value >> self._r, hash_value & ((1 << self._r) - 1)
         if self._is_occupied[quot] == 0:
             return 0
         slots = self._read_run(self._run_start(quot))
@@ -339,19 +339,19 @@ class CountingQuotientFilter:
             int: The count of the element after removing it"""
         return self.remove_alt(_fmix64(self._hash_func(key, 0)), num_els)
 
-    def remove_alt(self, _hash: int, num_els: int = 1) -> int:
+    def remove_alt(self, hash_value: int, num_els: int = 1) -> int:
         """Remove the pre-hashed value from the counting quotient filter
 
         Args:
-            _hash (int): The hash of the element to remove
+            hash_value (int): The hash of the element to remove
             num_els (int): The number of times to remove it; removing more than its count removes it
         Returns:
             int: The count of the element after removing it"""
         self.__check_num_els(num_els)
-        _hash &= _HASH_MASK
-        if self._is_occupied[_hash >> self._r] == 0:
+        hash_value &= _HASH_MASK
+        if self._is_occupied[hash_value >> self._r] == 0:
             return 0
-        return self._update(_hash, -num_els)
+        return self._update(hash_value, -num_els)
 
     def hashes(self) -> Iterator[tuple[int, int]]:
         """A generator over the hashes in the filter and their counts
