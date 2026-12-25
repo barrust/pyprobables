@@ -2,6 +2,7 @@
 
 ### Version 0.7.4 (unreleased)
 
+* The Bloom filter `elements_added` setter raises `ValueError` for a value that is not an integer from 0 to `UINT64_T_MAX`; such values were accepted and broke `export()` later. Valid values can still be set, as in the C library
 * `BloomFilter`, `CountingBloomFilter`, `BloomFilterOnDisk`, `ExpandingBloomFilter`, `RotatingBloomFilter` and `CountMinSketch` loaders check that the data is exactly the array its footer describes plus the footer, as the C libraries do; truncated data and other structures' exports loaded silently with wrong contents. Invalid data raises `InitializationError` instead of `struct.error`, `ZeroDivisionError`, `OverflowError` or `binascii.Error`
 * Fix: `CountingBloomFilter.intersection` added the two counts; it now keeps the smaller one
 * Fix: `frombytes` on a subclass of `BloomFilter`, `CountingBloomFilter`, `ExpandingBloomFilter` or `RotatingBloomFilter` returned the base class

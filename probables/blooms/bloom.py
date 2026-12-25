@@ -5,6 +5,7 @@ URL: https://github.com/barrust/bloom
 """
 
 import math
+import operator
 import os
 from array import array
 from binascii import Error as BinasciiError
@@ -19,6 +20,7 @@ from struct import error as StructError
 from textwrap import wrap
 from typing import Union
 
+from probables.constants import UINT64_T_MAX
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, is_hex_string, is_valid_file, resolve_path
@@ -184,8 +186,18 @@ class BloomFilter:
 
     @elements_added.setter
     def elements_added(self, val: int):
-        """set the els added"""
-        self._els_added = val
+        """set the els added
+
+        Raises:
+            ValueError: If `val` is not an integer from 0 to UINT64_T_MAX, which the export could not store"""
+        try:
+            valid = not isinstance(val, bool) and 0 <= operator.index(val) <= UINT64_T_MAX
+        except TypeError:
+            valid = False
+        if not valid:
+            msg = f"{self.__class__.__name__}: elements_added must be an integer from 0 to {UINT64_T_MAX}"
+            raise ValueError(msg)
+        self._els_added = operator.index(val)
 
     @property
     def is_on_disk(self) -> bool:
@@ -398,7 +410,7 @@ class BloomFilter:
 
         both = self._bloom_as_int() & second._bloom_as_int()
         res._bloom = array(res._typecode, both.to_bytes(res.bloom_length, "little"))
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def union(self, second: SimpleBloomT) -> "BloomFilter":
@@ -427,7 +439,7 @@ class BloomFilter:
 
         either = self._bloom_as_int() | second._bloom_as_int()
         res._bloom = array(res._typecode, either.to_bytes(res.bloom_length, "little"))
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def jaccard_index(self, second: SimpleBloomT) -> float:
