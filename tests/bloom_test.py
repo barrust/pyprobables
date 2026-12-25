@@ -358,6 +358,18 @@ class TestBloomFilter(unittest.TestCase):
         md5_out = hashlib.md5(b).hexdigest()
         self.assertEqual(md5_out, md5_val)
 
+    def test_bf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyBloom(BloomFilter):
+            pass
+
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        blm2 = MyBloom.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyBloom)
+        self.assertTrue(blm2.check("this is a test"))
+
     def test_bf_frombytes(self):
         """test loading BloomFilter from bytes"""
         blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
@@ -629,6 +641,20 @@ class TestBloomFilterOnDisk(unittest.TestCase):
         copy = BloomFilterOnDisk(home / "copy.blm")
         self.addCleanup(copy.close)
         self.assertTrue(copy.check("this is a test"))
+
+    def test_bfod_failed_init_closes_quietly(self):
+        """an object whose __init__ failed is cleaned up without an ignored AttributeError in __del__"""
+        import gc
+
+        reported = []
+        old_hook = sys.unraisablehook
+        sys.unraisablehook = reported.append
+        try:
+            self.assertRaises(TypeError, lambda: BloomFilterOnDisk())  # type: ignore[call-arg]
+            gc.collect()
+        finally:
+            sys.unraisablehook = old_hook
+        self.assertEqual(reported, [])
 
     def test_bfod_init(self):
         """test the initalization of the on disk version"""
@@ -1102,6 +1128,74 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
                     method(cbf)  # type: ignore
                 self.assertEqual(str(ctx.exception), msg)
             on_disk.close()
+
+
+class TestBloomFilterOnDiskExport(unittest.TestCase):
+    def test_bfod_export_file_object(self):
+        """export writes to an open file, like the other filters (it raised TypeError)"""
+        from io import BytesIO
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+            blm.add("this is a test")
+            out = BytesIO()
+            blm.export(out)
+            blm.close()
+            with open(fobj.name, "rb") as saved:
+                self.assertEqual(out.getvalue(), saved.read())
+        self.assertTrue(BloomFilter.frombytes(out.getvalue()).check("this is a test"))
+
+    def test_bfod_export_none(self):
+        """export(None) raises instead of silently doing nothing"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+            self.assertRaises(TypeError, blm.export, None)
+            blm.close()
+
+
+class TestBloomFilterLoadValidation(unittest.TestCase):
+    """Loading checks that the data is exactly the array its footer describes plus the footer"""
+
+    def _data(self):
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        return bytes(blm)
+
+    def test_bf_frombytes_wrong_size(self):
+        """truncated, padded, or footer-only data raises InitializationError (truncated data loaded before)"""
+        data = self._data()
+        for bad in (data[10:], data + b"\x00", data[-20:], b"", b"\x01" * 7):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, BloomFilter.frombytes, bad)
+
+    def test_bf_load_hex_invalid(self):
+        """a truncated, odd-length, or non-hex string raises InitializationError"""
+        hex_string = BloomFilter(est_elements=10, false_positive_rate=0.05).export_hex()
+        for bad in (hex_string[4:], hex_string[1:], "zz" + hex_string[2:]):
+            with self.subTest(bad=bad[:8]):
+                self.assertRaises(InitializationError, BloomFilter, hex_string=bad)
+
+    def test_bf_invalid_hex_string_not_ignored(self):
+        """a hex_string that is not hex raises, instead of silently building an empty filter"""
+        for cls in (BloomFilter, CountingBloomFilter):
+            with self.subTest(cls=cls.__name__):
+                self.assertRaises(
+                    InitializationError, cls, est_elements=10, false_positive_rate=0.05, hex_string="not hex!"
+                )
+
+    def test_bf_load_file_truncated(self):
+        """a truncated file raises InitializationError"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            fobj.write(self._data()[5:])
+            fobj.flush()
+            self.assertRaises(InitializationError, BloomFilter, filepath=fobj.name)
+
+    def test_bfod_load_file_truncated(self):
+        """a truncated file opened on disk raises InitializationError"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            fobj.write(self._data()[5:])
+            fobj.flush()
+            self.assertRaises(InitializationError, BloomFilterOnDisk, fobj.name)
 
 
 if __name__ == "__main__":

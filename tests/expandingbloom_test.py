@@ -13,7 +13,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import ExpandingBloomFilter, RotatingBloomFilter  # noqa: E402
-from probables.exceptions import RotatingBloomFilterError  # noqa: E402
+from probables.exceptions import InitializationError, RotatingBloomFilterError  # noqa: E402
 from tests.utilities import calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
@@ -154,6 +154,20 @@ class TestExpandingBloomFilter(unittest.TestCase):
             # check for things that are not there!
             for i in range(99, 125):
                 self.assertEqual(f"{i}" in blm2, False)
+
+
+class TestExpandingBloomFilterSubclass(unittest.TestCase):
+    def test_ebf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyExpanding(ExpandingBloomFilter):
+            pass
+
+        blm = ExpandingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        blm2 = MyExpanding.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyExpanding)
+        self.assertTrue(blm2.check("this is a test"))
 
 
 class TestRotatingBloomFilter(unittest.TestCase):
@@ -312,6 +326,41 @@ class TestRotatingBloomFilter(unittest.TestCase):
             self.assertEqual(blm2.elements_added, 15)
 
 
+class TestRotatingBloomFilterLoad(unittest.TestCase):
+    def _queue_of_four(self):
+        blm = RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, max_queue_size=5)
+        for i in range(40):
+            blm.add(str(i))
+        self.assertEqual(blm.current_queue_size, 4)
+        return blm
+
+    def test_rbf_frombytes_trims_queue(self):
+        """loading with a smaller max_queue_size keeps only the newest Bloom Filters"""
+        blm = self._queue_of_four()
+        loaded = RotatingBloomFilter.frombytes(bytes(blm), max_queue_size=2)
+        self.assertEqual(loaded.current_queue_size, 2)
+        self.assertTrue(loaded.check("39"))  # newest elements are kept
+        self.assertFalse(loaded.check("0"))  # oldest Bloom Filters were dropped
+
+    def test_rbf_load_file_trims_queue(self):
+        """loading a file with a smaller max_queue_size keeps only the newest Bloom Filters"""
+        blm = self._queue_of_four()
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".rbf", delete=DELETE_TEMP_FILES) as fobj:
+            blm.export(fobj.name)
+            loaded = RotatingBloomFilter(filepath=fobj.name, max_queue_size=2)
+        self.assertEqual(loaded.current_queue_size, 2)
+        self.assertTrue(loaded.check("39"))
+
+    def test_rbf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyRotating(RotatingBloomFilter):
+            pass
+
+        loaded = MyRotating.frombytes(bytes(self._queue_of_four()), max_queue_size=5)
+        self.assertIs(type(loaded), MyRotating)
+
+
 class TestExpandingBloomFilterReviewFixes(unittest.TestCase):
     """Regression tests for issues found in code review"""
 
@@ -349,6 +398,22 @@ class TestExpandingBloomFilterReviewFixes(unittest.TestCase):
             BloomFilter._get_optimized_params = classmethod(original)  # type: ignore
         self.assertEqual(1, calls.count(20))  # once for all stored filters, not once each
         self.assertEqual(data, bytes(restored))
+
+
+class TestExpandingBloomFilterLoadValidation(unittest.TestCase):
+    def test_ebf_frombytes_wrong_size(self):
+        """truncated data, or a plain Bloom Filter's export, raises InitializationError"""
+        from probables import BloomFilter
+
+        blm = ExpandingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        for i in range(25):
+            blm.add(str(i))
+        data = bytes(blm)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[3:], data + b"\x00", bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, ExpandingBloomFilter.frombytes, bad)
+                self.assertRaises(InitializationError, RotatingBloomFilter.frombytes, bad, max_queue_size=5)
 
 
 if __name__ == "__main__":

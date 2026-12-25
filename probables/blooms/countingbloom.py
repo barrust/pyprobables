@@ -66,7 +66,9 @@ class CountingBloomFilter(BloomFilter):
         if is_valid_file(filepath):
             self._filepath = resolve_path(filepath)
             self._load(self._filepath, hash_function)
-        elif is_hex_string(hex_string):
+        elif hex_string is not None:
+            if not is_hex_string(hex_string):
+                raise InitializationError("Counting Bloom Filter: the hex string is not valid hex")
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:
@@ -91,8 +93,9 @@ class CountingBloomFilter(BloomFilter):
         offset = cls._FOOTER_STRUCT.size
         est_els, els_added, fpr, n_hashes, n_bits = cls._parse_footer(cls._FOOTER_STRUCT, bytes(b[-1 * offset :]))
         # the smallest filter, so the array it allocates costs nothing to replace
-        blm = CountingBloomFilter(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
+        blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+        blm._check_data_size(len(b), offset)
         blm._els_added = els_added
         blm._parse_bloom_array(b, cls._IMPT_STRUCT.size * blm.bloom_length)
         return blm
@@ -213,6 +216,9 @@ class CountingBloomFilter(BloomFilter):
             TypeError: When second is not a :class:`CountingBloomFilter`
             SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
         Note:
+            Each count is the smaller of the two counts, so an element added 3 times to one filter \
+                and 5 times to the other is counted 3 times
+        Note:
             The elements_added property will be set to the estimated number of unique elements \
                 added as found in estimate_elements()"""
         if not _verify_not_type_mismatch(second):
@@ -228,9 +234,7 @@ class CountingBloomFilter(BloomFilter):
         )
 
         for i in range(self.bloom_length):
-            if self._bloom[i] > 0 and second._bloom[i] > 0:
-                tmp = self._bloom[i] + second._bloom[i]
-                res.bloom[i] = min(tmp, UINT32_T_MAX)
+            res.bloom[i] = min(self._bloom[i], second._bloom[i])
         res.elements_added = res.estimate_elements()
         return res
 
