@@ -106,9 +106,9 @@ class HyperLogLogPlusPlus(HyperLogLog):
     def __init__(
         self,
         precision: int = 14,
+        *,
         filepath: str | Path | None = None,
         hash_function: SimpleHashT | None = None,
-        *,
         bias_correction: bool = True,
         sparse_enabled: bool = False,
         sparse_threshold: int | None = None,
@@ -147,7 +147,7 @@ class HyperLogLogPlusPlus(HyperLogLog):
             )
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: SimpleHashT | None = None) -> "HyperLogLogPlusPlus":
+    def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLogPlusPlus":
         """Create a HyperLogLogPlusPlus from bytes"""
         # sparse at the smallest precision, so nothing is allocated before the data is parsed
         hllpp = cls(precision=4, hash_function=hash_function, sparse_enabled=True)
