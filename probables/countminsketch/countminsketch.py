@@ -73,7 +73,9 @@ class CountMinSketch:
         self.__elements_added = 0
         self.__query_method = self.__min_query
 
-        if filepath is not None and is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
             filepath = resolve_path(filepath)
             self.__load(filepath)
         else:

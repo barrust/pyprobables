@@ -63,7 +63,9 @@ class CountingBloomFilter(BloomFilter):
         self._type = "counting"
         self._typecode = "I"
 
-        if is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError("Counting Bloom Filter: failed to load provided file")
             self._filepath = resolve_path(filepath)
             self._load(self._filepath, hash_function)
         elif is_hex_string(hex_string):

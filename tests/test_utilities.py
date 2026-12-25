@@ -27,6 +27,35 @@ from tests.utilities import _version_tuple, different_hash, fail_after  # noqa: 
 DELETE_TEMP_FILES = True
 
 
+class TestMissingFile(unittest.TestCase):
+    def test_missing_filepath_raises(self):
+        """a filepath that does not exist raises, even with sizing parameters (it built an empty object)"""
+        from probables import (
+            BloomFilter,
+            CountingBloomFilter,
+            CountMinSketch,
+            ExpandingBloomFilter,
+            HeavyHitters,
+            InitializationError,
+            RotatingBloomFilter,
+            StreamThreshold,
+        )
+
+        missing = "/definitely/not/here.blm"
+        cases = [
+            lambda: BloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: CountingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: ExpandingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: CountMinSketch(width=10, depth=2, filepath=missing),
+            lambda: HeavyHitters(num_hitters=5, width=10, depth=2, filepath=missing),
+            lambda: StreamThreshold(threshold=5, width=10, depth=2, filepath=missing),
+        ]
+        for i, make in enumerate(cases):
+            with self.subTest(case=i):
+                self.assertRaises(InitializationError, make)
+
+
 class TestProbablesUtilities(unittest.TestCase):
     """test the utilities for pyprobables"""
 

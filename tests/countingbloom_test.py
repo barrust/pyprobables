@@ -191,7 +191,7 @@ class TestCountingBloomFilter(unittest.TestCase):
     def test_cbf_invalid_params_msg(self):
         """test importing a bloom filter from an invalid filepath msg"""
         filename = "invalid.cbm"
-        msg = "Insufficient parameters to set up the Counting Bloom Filter"
+        msg = "Counting Bloom Filter: failed to load provided file"
         try:
             CountingBloomFilter(filepath=filename)
         except InitializationError as ex:

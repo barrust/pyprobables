@@ -91,7 +91,9 @@ class BloomFilter:
 
     def _load_init(self, filepath, hash_function, hex_string, est_elements, false_positive_rate):
         """Handle setting params and loading everything as needed"""
-        if is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError("Bloom Filter: failed to load provided file")
             self._load(filepath, hash_function)
         elif is_hex_string(hex_string):
             self._load_hex(hex_string, hash_function)

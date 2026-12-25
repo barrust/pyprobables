@@ -12,7 +12,7 @@ from pathlib import Path
 from struct import Struct
 
 from probables.blooms.bloom import BloomFilter
-from probables.exceptions import RotatingBloomFilterError
+from probables.exceptions import InitializationError, RotatingBloomFilterError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
 
@@ -62,7 +62,9 @@ class ExpandingBloomFilter:
         else:
             self.__hash_func = default_fnv_1a
 
-        if filepath is not None and is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
             self.__load(filepath)
         else:
             # add in the initial bloom filter!

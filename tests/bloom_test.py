@@ -402,7 +402,7 @@ class TestBloomFilter(unittest.TestCase):
     def test_bf_invalid_params_msg(self):
         """test importing a bloom filter from an invalid filepath msg"""
         filename = "invalid.blm"
-        msg = "Insufficient parameters to set up the Bloom Filter"
+        msg = "Bloom Filter: failed to load provided file"
         try:
             BloomFilter(filepath=filename)
         except InitializationError as ex:
