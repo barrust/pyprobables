@@ -660,19 +660,24 @@ class BloomFilterOnDisk(BloomFilter):
             self.__file_pointer.close()
             self.__file_pointer = None
 
-    def export(self, file: str | Path) -> None:  # type: ignore
-        """Export to disk if a different location
+    def export(self, file: Path | str | IOBase | mmap) -> None:  # type: ignore
+        """Export to disk if a different location, or to an open file
 
         Args:
-            file (str|Path): The filename to which the Bloom Filter will be exported
+            file (str|Path|IOBase|mmap): The file or filepath to which the Bloom Filter will be exported
+        Raises:
+            TypeError: If `file` is None
         Note:
-            Only exported if the filename is not the original filename"""
+            A filepath is only written if it is not the Bloom Filter's own file"""
+        if file is None:
+            raise TypeError("BloomFilterOnDisk: export needs a file or filepath")
         self.__update()
-        if file:
-            file = resolve_path(file)
-            if file != self._filepath:
-                copyfile(self._filepath, file)
-        # otherwise, nothing to do!
+        if isinstance(file, IOBase | mmap):
+            file.write(bytes(self))
+            return
+        file = resolve_path(file)
+        if file != self._filepath:
+            copyfile(self._filepath, file)
 
     def _load(self, file: str | Path, hash_function: HashFuncT | None = None):  # type: ignore
         """load the Bloom Filter on disk"""

@@ -1116,6 +1116,29 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
             on_disk.close()
 
 
+class TestBloomFilterOnDiskExport(unittest.TestCase):
+    def test_bfod_export_file_object(self):
+        """export writes to an open file, like the other filters (it raised TypeError)"""
+        from io import BytesIO
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+            blm.add("this is a test")
+            out = BytesIO()
+            blm.export(out)
+            blm.close()
+            with open(fobj.name, "rb") as saved:
+                self.assertEqual(out.getvalue(), saved.read())
+        self.assertTrue(BloomFilter.frombytes(out.getvalue()).check("this is a test"))
+
+    def test_bfod_export_none(self):
+        """export(None) raises instead of silently doing nothing"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+            self.assertRaises(TypeError, blm.export, None)
+            blm.close()
+
+
 class TestBloomFilterLoadValidation(unittest.TestCase):
     """Loading checks that the data is exactly the array its footer describes plus the footer"""
 
