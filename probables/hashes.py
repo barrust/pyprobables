@@ -68,6 +68,11 @@ def hash_with_depth_int(func: HashFuncT | SimpleHashT) -> HashFuncT:
     return hashing_func
 
 
+def _key_bytes(key: KeyT) -> bytes:
+    """bytes: the key's bytes; text is hashed as UTF-8, as the C libraries hash the bytes they are given"""
+    return key.encode("utf-8", "surrogatepass") if isinstance(key, str) else key  # type: ignore[return-value]
+
+
 _FNV_64_OFFSET = 14695981039346656037
 _FNV_64_PRIME = 1099511628211
 # Each seed's 64-bit state lives in its own 128-bit lane of one integer. A 64-bit
@@ -105,7 +110,7 @@ def default_fnv_1a(key: KeyT, depth: int = 1) -> list[int]:
         raise ValueError("depth must be zero or greater")
     lanes = _fnv_lanes.get(depth)
     ones, hval, mask, unpack_lanes = lanes if lanes is not None else _fnv_1a_lanes(depth)
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ (t_str * ones)) * _FNV_64_PRIME) & mask
     return list(unpack_lanes(hval.to_bytes(16 * depth, "little"))[::2])
 
@@ -121,7 +126,7 @@ def fnv_1a(key: KeyT, seed: int = 0) -> int:
     Note:
         Uses the lower 64 bits when overflows occur"""
     hval = (_FNV_64_OFFSET + (31 * seed)) & UINT64_T_MAX
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ t_str) * _FNV_64_PRIME) & UINT64_T_MAX
     return hval
 
@@ -158,7 +163,7 @@ def fnv_1a_32(key: KeyT, seed: int = 0) -> int:
     Note:
         Uses the lower 32 bits when overflows occur"""
     hval = (0x811C9DC5 + (31 * seed)) & UINT32_T_MAX
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ t_str) * 0x01000193) & UINT32_T_MAX
     return hval
 

@@ -3,6 +3,9 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* `QuotientFilter` and `CountingQuotientFilter` mix the hash before using its lower 32 bits, and default to the 64 bit `fnv_1a` (was `fnv_1a_32`). The lower bits of a 64 bit hash such as `fnv_1a` made long clusters (1,771 slots for 2,500 elements in 4,096 slots, against 56 now) and slowed every operation. `get_hashes()` values change; `*_alt` methods take the mixed value, the one `get_hashes()` returns
+* The default FNV-1a hashes (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hash text as its UTF-8 bytes instead of its code points, so text and bytes keys agree and filters match the C libraries; ASCII keys hash as before. Filters and sketches that hold non-ASCII text keys must be rebuilt
+
 `CuckooFilter` and `CountingCuckooFilter` use a new layout and export format; filters exported by earlier versions raise an `InitializationError` on load and must be rebuilt from the original elements
 
 * `Cuckoo Filter`; see [#154](https://github.com/barrust/pyprobables/issues/154)
@@ -16,7 +19,7 @@
   * `load_error_rate()` and `frombytes(error_rate=...)` check `error_rate` against the one stored in the export and raise `InitializationError` if they differ, instead of setting the fingerprint size from it
   * `expansion_rate` must be a whole number greater than 1 (`InitializationError` from the constructor, `ValueError` from the setter); `fingerprint_size` can only be changed on an empty filter
   * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are removed, since a bin is now a copy and changing it would not change the filter
-  * `hash_function` must return a 64-bit hash for `error_rate` to hold
+  * `hash_function` must return a 64-bit hash for `error_rate` to hold, and is called as `hf(key, 0)` like the quotient filters and HyperLogLog (it was called as `hf(key)`), so one custom hash works for all of them
   * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
   * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
   * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports

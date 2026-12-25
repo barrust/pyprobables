@@ -121,6 +121,26 @@ class TestCuckooRegression(unittest.TestCase):
         self.assertEqual(0, sum(not cko.check(key) for key in keys[1000:]))
 
 
+class TestCuckooHashContract(unittest.TestCase):
+    def test_hash_called_with_seed(self):
+        """the cuckoo filters call hf(key, 0) like the quotient filters and HyperLogLog (they called hf(key))"""
+        from probables import HyperLogLog, QuotientFilter
+
+        def two_args(key, seed):
+            return fnv_1a(key, seed)
+
+        for cls in (CuckooFilter, CountingCuckooFilter):
+            cko = cls(capacity=100, hash_function=two_args)
+            cko.add("test")
+            self.assertTrue(cko.check("test"))
+        qf = QuotientFilter(quotient=8, hash_function=two_args)
+        qf.add("test")
+        self.assertTrue(qf.check("test"))
+        hll = HyperLogLog(hash_function=two_args)
+        hll.add("test")
+        self.assertEqual(1, len(hll))
+
+
 class TestCuckooLayer(unittest.TestCase):
     """Tests for a single table"""
 

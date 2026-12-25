@@ -16,7 +16,7 @@ this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
-from probables.hashes import fnv_1a  # noqa: E402
+from probables.hashes import fnv_1a, hll_hash64  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -101,12 +101,23 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertRaises(QuotientFilterError, lambda: QuotientFilter(quotient=2))
         self.assertRaises(QuotientFilterError, lambda: QuotientFilter(quotient=32))
 
+    def test_qf_wide_hash_does_not_cluster(self):
+        """a 64 bit hash is mixed before its lower bits are used (fnv_1a's lower bits made 1771-slot clusters)"""
+        qf = QuotientFilter(quotient=12, auto_expand=False, hash_function=fnv_1a)
+        for i in range(2500):
+            qf.add(str(i))
+        longest = run = 0
+        for i in range(qf.size):
+            run = 0 if qf._is_empty_element(i) else run + 1
+            longest = max(longest, run)
+        self.assertLess(longest, 200)
+
     def test_qf_retrieve_hashes(self):
         """test retrieving hashes back from the quotient filter"""
         qf = QuotientFilter(quotient=8, auto_expand=False)
         hashes = []
         for i in range(255):
-            hashes.append(qf._hash_func(str(i), 0))  # use the private function here..
+            hashes.append(hll_hash64(str(i)) & 0xFFFFFFFF)  # the default fnv_1a, mixed, lower 32 bits
             qf.add(str(i))
         self.assertEqual(qf.size, 256)
         self.assertEqual(qf.load_factor, 255 / qf.size)
@@ -605,7 +616,7 @@ class TestQuotientFilter(unittest.TestCase):
             qf.add(str(i))
         self.assertEqual(len(qf), 10)
         self.assertTrue(all(qf.check(str(i)) for i in range(10)))
-        self.assertEqual(sorted(qf.get_hashes()), sorted(fnv_1a(str(i)) & 0xFFFFFFFF for i in range(10)))
+        self.assertEqual(sorted(qf.get_hashes()), sorted(hll_hash64(str(i)) & 0xFFFFFFFF for i in range(10)))
 
     def test_qf_num_elements_removed(self):
         """num_elements was removed in 0.8.0; size is the number of slots"""
@@ -629,10 +640,10 @@ class TestQuotientFilter(unittest.TestCase):
 
     def test_quotient_filter_print(self):
         """Test printing the data of a quotient filter in a manner to be read through not empty"""
-        alpha = [a for a in "abcd.efghij;klm-nopqrs=tuvwxyz"]
         qf = QuotientFilter(quotient=7)
-        for a in alpha:
-            qf.add(a)
+        # place entries by quotient (high bits) so the layout does not depend on the hash function
+        for quotient, remainder in ((20, 1), (21, 1), (8, 1), (8, 2), (9, 3), (112, 1), (112, 2), (113, 3)):
+            qf.add_alt((quotient << qf.remainder) | remainder)
 
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES, mode="wt") as fobj:
             qf.print(file=cast(TextIO, fobj))
@@ -647,6 +658,7 @@ class TestQuotientFilter(unittest.TestCase):
 
         self.assertEqual(data[114], "112\t--\t1-0-0\tCluster Start")
         self.assertEqual(data[115], "113\t--\t1-1-1\tContinuation")
-        self.assertEqual(data[116], "114\t--\t1-0-1\tRun Start")
-        self.assertEqual(data[10], "8\t--\t0-1-1\tContinuation")
-        self.assertEqual(data[11], "9\t--\t0-0-1\tRun Start")
+        self.assertEqual(data[116], "114\t--\t0-0-1\tRun Start")
+        self.assertEqual(data[10], "8\t--\t1-0-0\tCluster Start")
+        self.assertEqual(data[11], "9\t--\t1-1-1\tContinuation")
+        self.assertEqual(data[12], "10\t--\t0-0-1\tRun Start")
