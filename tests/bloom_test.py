@@ -802,6 +802,17 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             md5_out = hashlib.md5(b).hexdigest()
             self.assertEqual(md5_out, md5_val)
 
+    def test_bfod_reopen_keeps_data(self):
+        """reopening with est_elements and false_positive_rate loads the file (it erased it)"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=1000, false_positive_rate=0.01)
+            blm.add("hello")
+            blm.close()
+            blm2 = BloomFilterOnDisk(fobj.name, est_elements=1000, false_positive_rate=0.01)
+            self.assertTrue(blm2.check("hello"))
+            self.assertEqual(blm2.elements_added, 1)
+            blm2.close()
+
     def test_bfod_frombytes(self):
         """test loading an on disk BloomFilter from bytes (raises exception)"""
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:

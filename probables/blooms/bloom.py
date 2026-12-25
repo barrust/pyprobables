@@ -583,9 +583,8 @@ class BloomFilterOnDisk(BloomFilter):
         NotSupportedError: Loading using a hex string is not supported
     Note:
         Initialization order of operations:
-            1) Estimated elements and false positive rate
-            2) From Hex String
-            3) Only filepath provided
+            1) A non-empty file at filepath is loaded (it is never overwritten)
+            2) Otherwise a new file is created from the estimated elements and false positive rate
     """
 
     __slots__ = ["_filepath", "__file_pointer"]
@@ -610,7 +609,9 @@ class BloomFilterOnDisk(BloomFilter):
         if is_hex_string(hex_string):
             msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
             raise NotSupportedError(msg)
-        if est_elements is not None and false_positive_rate is not None:
+        if is_valid_file(self._filepath) and os.path.getsize(self._filepath) > 0:  # never overwrite a filter
+            self._load(self._filepath, hash_function)
+        elif est_elements is not None and false_positive_rate is not None:
             fpr, n_hashes, n_bits = self._get_optimized_params(est_elements, false_positive_rate)
             self._set_values(est_elements, fpr, n_hashes, n_bits, hash_function)
 
@@ -618,8 +619,6 @@ class BloomFilterOnDisk(BloomFilter):
                 (array(self._typecode, [0]) * self.bloom_length).tofile(filepointer)
                 filepointer.write(self._FOOTER_STRUCT.pack(est_elements, 0, false_positive_rate))
                 filepointer.flush()
-            self._load(self._filepath, hash_function)
-        elif is_valid_file(self._filepath):
             self._load(self._filepath, hash_function)
         else:
             raise InitializationError("Insufficient parameters to set up the On Disk Bloom Filter")
