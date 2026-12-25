@@ -1064,6 +1064,25 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(0, sketch.elements_added)
 
 
+class TestTrackedElementsAreCopies(unittest.TestCase):
+    def test_heavy_hitters_copy(self):
+        """changing the returned heavy hitters does not change the sketch (it corrupted it)"""
+        hh = HeavyHitters(num_hitters=2, width=100, depth=3)
+        hh.add("a", 5)
+        hh.add("b", 3)
+        hh.heavy_hitters.clear()
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "b": 3})
+        hh.add("c", 10)
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "c": 10})
+
+    def test_meets_threshold_copy(self):
+        """changing the returned elements does not change the sketch"""
+        st = StreamThreshold(threshold=2, width=100, depth=3)
+        st.add("a", 5)
+        st.meets_threshold.clear()
+        self.assertEqual(st.meets_threshold, {"a": 5})
+
+
 class TestCountMinSketchLoadValidation(unittest.TestCase):
     def test_cms_frombytes_wrong_size(self):
         """truncated data, a zero width, or another structure's export raises InitializationError"""

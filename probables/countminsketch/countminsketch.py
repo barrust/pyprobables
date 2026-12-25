@@ -619,8 +619,8 @@ class HeavyHitters(CountMinSketch):
         """dict: Return the heavy hitters, or most common elements
 
         Note:
-            Not settable"""
-        return self.__top_x
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__top_x)
 
     @property
     def number_heavy_hitters(self) -> int:
@@ -784,8 +784,11 @@ class StreamThreshold(CountMinSketch):
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that meet the required threshold (with value)"""
-        return self.__meets_threshold
+        """dict: Those keys that meet the required threshold (with value)
+
+        Note:
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__meets_threshold)
 
     @property
     def threshold(self) -> int:
