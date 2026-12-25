@@ -95,7 +95,9 @@ class BloomFilter:
         """Handle setting params and loading everything as needed"""
         if is_valid_file(filepath):
             self._load(filepath, hash_function)
-        elif is_hex_string(hex_string):
+        elif hex_string is not None:
+            if not is_hex_string(hex_string):
+                raise InitializationError("Bloom Filter: the hex string is not valid hex")
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:
@@ -626,7 +628,7 @@ class BloomFilterOnDisk(BloomFilter):
         """Handle setting params and loading everything as needed"""
         self._type = "regular-on-disk"
         self._on_disk = True
-        if is_hex_string(hex_string):
+        if hex_string is not None:
             msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
             raise NotSupportedError(msg)
         if est_elements is not None and false_positive_rate is not None:

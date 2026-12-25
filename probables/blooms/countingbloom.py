@@ -66,7 +66,9 @@ class CountingBloomFilter(BloomFilter):
         if is_valid_file(filepath):
             self._filepath = resolve_path(filepath)
             self._load(self._filepath, hash_function)
-        elif is_hex_string(hex_string):
+        elif hex_string is not None:
+            if not is_hex_string(hex_string):
+                raise InitializationError("Counting Bloom Filter: the hex string is not valid hex")
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:

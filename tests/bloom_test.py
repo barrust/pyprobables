@@ -1138,6 +1138,14 @@ class TestBloomFilterLoadValidation(unittest.TestCase):
             with self.subTest(bad=bad[:8]):
                 self.assertRaises(InitializationError, BloomFilter, hex_string=bad)
 
+    def test_bf_invalid_hex_string_not_ignored(self):
+        """a hex_string that is not hex raises, instead of silently building an empty filter"""
+        for cls in (BloomFilter, CountingBloomFilter):
+            with self.subTest(cls=cls.__name__):
+                self.assertRaises(
+                    InitializationError, cls, est_elements=10, false_positive_rate=0.05, hex_string="not hex!"
+                )
+
     def test_bf_load_file_truncated(self):
         """a truncated file raises InitializationError"""
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
