@@ -47,7 +47,7 @@ def update_citation_file(data, **kwargs):
         if line.startswith("version:"):
             data[i] = "version: {}\n".format(kwargs["v"])
         if line.startswith("date-released:"):
-            data[i] = "date-released: '{}'".format(datetime.today().strftime("%Y-%m-%d"))
+            data[i] = "date-released: '{}'\n".format(datetime.today().strftime("%Y-%m-%d"))
 
 
 def _parse_args():

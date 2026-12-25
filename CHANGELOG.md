@@ -1,8 +1,14 @@
 # PyProbables Changelog
 
-### Version 0.7.3 (unreleased)
+### Version 0.7.3
 
-* Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026
+* Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026; see [#179](https://github.com/barrust/pyprobables/pull/179)
+* `CuckooFilter` and `CountingCuckooFilter`: fix keys with a fingerprint of 0 being lost on export and load; a fingerprint of 0 is now stored as 1. A filter pickled (not exported) by an earlier version can stop finding such keys; see [#172](https://github.com/barrust/pyprobables/pull/172); thanks [bardrop](https://github.com/bardrop)
+* Fix: constructors given an existing file under `~` built an empty object instead of loading it; see [#174](https://github.com/barrust/pyprobables/pull/174)
+* Fix: `BloomFilter.export_c_header` did not expand `~`; see [#175](https://github.com/barrust/pyprobables/pull/175)
+* Documentation: fix examples that did not run, install instructions, and docstrings; `HeavyHitters` and `StreamThreshold` exports keep only the counts, not the tracked elements; see [#178](https://github.com/barrust/pyprobables/pull/178) and [#180](https://github.com/barrust/pyprobables/pull/180); thanks [M-Colley](https://github.com/M-Colley)
+* Clearer error messages: "Insufficient parameters", "unsupported action", and "Bitarray size must be at least 1"
+* Lint and format with ruff instead of black and flake8; see [#179](https://github.com/barrust/pyprobables/pull/179)
 
 ### Version 0.7.2
 
