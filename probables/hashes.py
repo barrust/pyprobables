@@ -16,7 +16,7 @@ HashFuncBytesT = Callable[[KeyT, int], bytes]
 
 
 def hash_with_depth_bytes(func: HashFuncBytesT | SimpleHashBytesT) -> HashFuncT:
-    """Decorator to turns a function taking a single key and hashes it to
+    """Decorator to turn a function that takes a single key and hashes it to
     bytes. Wraps functions to be used in Bloom filters and Count-Min sketch
     data structures.
 
@@ -94,6 +94,8 @@ def default_fnv_1a(key: KeyT, depth: int = 1) -> list[int]:
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): List of size depth hashes
+    Raises:
+        ValueError: If depth is negative
     Note:
         The result is `[fnv_1a(key, 0), ..., fnv_1a(key, depth - 1)]`; all the seeds
         are hashed in a single pass over the key"""

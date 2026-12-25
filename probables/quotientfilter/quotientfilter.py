@@ -209,7 +209,7 @@ class QuotientFilter:
         self.remove_alt(_hash)
 
     def remove_alt(self, _hash: int) -> None:
-        """Remove key from the quotient filter
+        """Remove the pre-hashed value from the quotient filter
 
         Args:
             _hash (int): The element to remove
@@ -223,9 +223,9 @@ class QuotientFilter:
         """Check to see if key is likely in the quotient filter
 
         Args:
-            key (str|bytes): The element to add
+            key (str|bytes): The element to check
         Return:
-            bool: True if likely encountered, False if definately not"""
+            bool: True if likely encountered, False if definitely not"""
         _hash = self._hash_func(key, 0)
         return self.check_alt(_hash)
 
@@ -233,9 +233,9 @@ class QuotientFilter:
         """Check to see if the pre-calculated hash is likely in the quotient filter
 
         Args:
-            _hash (int): The element to add
+            _hash (int): The element to check
         Return:
-            bool: True if likely encountered, False if definately not"""
+            bool: True if likely encountered, False if definitely not"""
         _hash &= _HASH_MASK
         key_quotient = _hash >> self._r
         key_remainder = _hash & ((1 << self._r) - 1)
@@ -316,6 +316,7 @@ class QuotientFilter:
             second (QuotientFilter): The quotient filter to merge
         Raises:
             TypeError: When `second` is not a QuotientFilter
+            QuotientFilterError: When the hash functions do not match
         Note:
             The hashing function between the two filters should match
         Note:
@@ -586,7 +587,7 @@ class QuotientFilter:
         """Check for invalid bit settings, per the wikipedia documentation
 
         Args:
-            verbose (str): Print which index in the quotient filter failed
+            verbose (bool): Print which index in the quotient filter failed
         Returns:
             bool: True if the metadata bits are all passing; False otherwise"""
         is_valid = True

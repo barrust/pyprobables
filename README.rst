@@ -27,7 +27,7 @@ PyProbables
 The goal is to provide the developer with a pure-python implementation of
 common probabilistic data-structures to use in their work.
 
-To achieve better raw performance, it is recommended supplying an alternative
+To achieve better raw performance, it is recommended to supply an alternative
 hashing algorithm that has been compiled in C. This could include using the
 md5 and sha512 algorithms provided or installing a third party package and
 writing your own hashing strategy. Some options include the murmur hash
@@ -59,7 +59,7 @@ To install `pyprobables`, simply clone the `repository on GitHub
 
 ::
 
-    $ python setup.py install
+    $ pip install .
 
 `pyprobables` supports python 3.10 - 3.15+
 
@@ -67,20 +67,20 @@ For *python 2.7* support, install `release 0.3.2 <https://github.com/barrust/pyp
 
 ::
 
-    $ pip install pyprobables==0.7.0
+    $ pip install pyprobables==0.3.2
 
 
 API Documentation
 ---------------------
 
-The documentation of is hosted on
+The documentation is hosted on
 `readthedocs.io <http://pyprobables.readthedocs.io/en/latest/code.html#api>`__
 
 You can build the documentation locally by running:
 
 ::
 
-    $ pip install sphinx
+    $ pip install -r docs/requirements.txt
     $ cd docs/
     $ make html
 
@@ -94,7 +94,7 @@ downloaded folder:
 
 ::
 
-  $ python setup.py test
+  $ pytest
 
 
 
@@ -240,13 +240,14 @@ of all changes.
 Backward Compatible Changes
 ---------------------------
 
-If you are using previously exported probablistic data structures (v0.4.1 or below)
+If you are using previously exported probabilistic data structures (v0.4.1 or below)
 and used the default hashing strategy, you will want to use the following code
 to mimic the original default hashing algorithm.
 
 .. code:: python
 
     from probables import BloomFilter
+    from probables.constants import UINT64_T_MAX
     from probables.hashes import hash_with_depth_int
 
     @hash_with_depth_int
@@ -264,4 +265,4 @@ to mimic the original default hashing algorithm.
             hval %= max64mod
         return hval
 
-    blm = BloomFilter(filpath="old-file-path.blm", hash_function=old_fnv1a)
+    blm = BloomFilter(filepath="old-file-path.blm", hash_function=old_fnv1a)

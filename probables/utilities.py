@@ -54,7 +54,7 @@ def is_hex_string(hex_string: str | None) -> bool:
 
 
 def is_valid_file(filepath: str | Path | None) -> bool:
-    """check if the passed filepath points to a real file"""
+    """check if the passed filepath exists"""
     if filepath is None:
         return False
     return Path(filepath).expanduser().exists()
@@ -95,21 +95,21 @@ class MMap:
 
     @property
     def closed(self) -> bool:
-        """Is the MMap closed"""
+        """bool: True if the MMap is closed"""
         return self._closed
 
     @property
     def map(self) -> mmap.mmap:
-        """Return a pointer to the mmap"""
+        """mmap.mmap: The memory map"""
         return self.__m
 
     @property
     def path(self) -> Path:
-        """Return the path to the mmap'd file"""
+        """Path: The path to the memory-mapped file"""
         return self.__p
 
     def close(self) -> None:
-        """Close the MMap class includeing cleaning up open files, etc"""
+        """Close the MMap class including cleaning up open files, etc"""
         self.__exit__()
 
     def seek(self, pos: int, whence: Literal[0, 1, 2]) -> None:
@@ -129,31 +129,31 @@ class Bitarray:
     Returns:
         Bitarray: A bitarray
     Raises:
-        TypeError:
-        ValueError:"""
+        TypeError: When size is not an int
+        ValueError: When size is less than 1"""
 
     def __init__(self, size: int):
         if not isinstance(size, int):
             raise TypeError(f"Bitarray size must be an int; {type(size)} was provided")
         if size <= 0:
-            raise ValueError(f"Bitarray size must be larger than 1; {size} was provided")
+            raise ValueError(f"Bitarray size must be at least 1; {size} was provided")
         self._size_bytes = math.ceil(size / 8)
         self._bitarray = array("B", [0]) * self._size_bytes
         self._size = size
 
     @property
     def size_bytes(self) -> int:
-        """The size of the bitarray in bytes"""
+        """int: The size of the bitarray in bytes"""
         return self._size_bytes
 
     @property
     def size(self) -> int:
-        """The number of bits in the bitarray"""
+        """int: The number of bits in the bitarray"""
         return self._size
 
     @property
     def bitarray(self) -> array:
-        """The bitarray"""
+        """array: The bytes holding the bits"""
         return self._bitarray
 
     def __getitem__(self, key: int) -> int:
@@ -187,7 +187,7 @@ class Bitarray:
         Args:
             idx (int): The index to check
         Returns:
-            int: The status of the bit, either 0 or 1"""
+            bool: True if the bit is set, otherwise False"""
         return bool(self.check_bit(idx))
 
     def set_bit(self, idx: int) -> None:
@@ -255,7 +255,7 @@ class Bitarray:
         """Export the bitarray to a file
 
         Args:
-            filename (str): Filename to export to"""
+            file (str|Path|IOBase|mmap): The file or filepath to export to"""
         if not isinstance(file, IOBase | mmap.mmap):
             file = resolve_path(file)
             with open(file, "wb") as filepointer:
