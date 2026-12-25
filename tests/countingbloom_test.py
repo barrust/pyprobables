@@ -494,6 +494,15 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm2 = CountingBloomFilter(est_elements=10, false_positive_rate=0.01)
         self.assertRaises(SimilarityError, lambda: blm1.union(blm2))
 
+    def test_cbf_inter_uses_smaller_count(self):
+        """the intersection keeps the smaller of the two counts (it added them)"""
+        blm1 = CountingBloomFilter(est_elements=100, false_positive_rate=0.05)
+        blm1.add("key", 3)
+        blm2 = CountingBloomFilter(est_elements=100, false_positive_rate=0.05)
+        blm2.add("key", 5)
+        self.assertEqual(blm1.intersection(blm2).check("key"), 3)
+        self.assertEqual(blm2.intersection(blm1).check("key"), 3)
+
     def test_cbf_inter(self):
         """test calculating the intersection between two
         counting bloom filters"""
@@ -504,7 +513,7 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm2.add("this is a test", 10)
         res = blm1.intersection(blm2)
 
-        self.assertEqual(res.check("this is a test"), 20)
+        self.assertEqual(res.check("this is a test"), 10)
         self.assertEqual(res.check("this is a different test"), 0)
         self.assertEqual(res.check("this is not a test"), 0)
         self.assertEqual(res.elements_added, 1)
