@@ -14,6 +14,7 @@
 * `StreamThreshold` rejects a `threshold` that is not an integer, and `HyperLogLog`/`HyperLogLogPlusPlus` a `precision` that is not one, with `InitializationError` (they failed later with unrelated `TypeError`s)
 * `BloomFilterOnDisk.export` writes to an open file like the other filters, and `export(None)` raises `TypeError` instead of doing nothing
 * Fix: a `BloomFilterOnDisk` whose construction failed reported an ignored `AttributeError` when it was garbage collected
+* Fix: `CuckooFilter` and `CountingCuckooFilter` reported the wrong `error_rate` after `frombytes()` of a filter with a non-default `bucket_size`; see [#186](https://github.com/barrust/pyprobables/pull/186)
 
 ### Version 0.7.3
 

@@ -260,6 +260,12 @@ class TestCountingCuckooFilter(unittest.TestCase):
             self.assertTrue(cko2.check(str(i)))
         self.assertFalse(cko2.check("999"))
 
+    def test_c_cuckoo_filter_frombytes_error_rate(self):
+        """test that the error rate matches the loaded bucket size"""
+        cko = CountingCuckooFilter(capacity=100, bucket_size=8)
+        cko2 = CountingCuckooFilter.frombytes(bytes(cko))
+        self.assertEqual(cko.error_rate, cko2.error_rate)
+
     def test_c_cuckoo_filter_zero_fingerprint(self):
         """test that an element whose hash bits are all 0 is kept when exported and loaded"""
         self.assertEqual(fnv_1a("50") & 0xFF, 0)
