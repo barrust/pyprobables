@@ -18,7 +18,7 @@
   * `load_error_rate()` and `frombytes(error_rate=...)` check `error_rate` against the one stored in the export and raise `InitializationError` if they differ, instead of setting the fingerprint size from it
   * `expansion_rate` must be a whole number greater than 1 (`InitializationError` from the constructor, `ValueError` from the setter); `fingerprint_size` can only be changed on an empty filter
   * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are removed, since a bin is now a copy and changing it would not change the filter
-  * `hash_function` must return a 64-bit hash for `error_rate` to hold
+  * `hash_function` must return a 64-bit hash for `error_rate` to hold, and is called as `hf(key, 0)` like the quotient filters and HyperLogLog (it was called as `hf(key)`), so one custom hash works for all of them
   * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
   * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
   * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports

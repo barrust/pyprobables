@@ -22,8 +22,8 @@ class CountingCuckooFilter(CuckooFilter):
         auto_expand (bool): If the filter should automatically expand
         finger_size (int): The size of the fingerprint to use in bytes (between 1 and 4)
         filepath (str): The path to the file to load or None if no file
-        hash_function (function): Hashing strategy function to use `hf(key)`; it must return a 64 bit \
-            hash, like the default (see `CuckooFilter`)
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0; \
+            it must return a 64 bit hash, like the default (see `CuckooFilter`)
     Returns:
         CountingCuckooFilter: A Cuckoo Filter object
     Note:

@@ -41,8 +41,9 @@ class CuckooFilter:
         auto_expand (bool): If the filter should automatically expand
         finger_size (int): The size of the fingerprint to use in bytes (between 1 and 4)
         filepath (str): The path to the file to load or None if no file
-        hash_function (function): Hashing strategy function to use `hf(key)`; it must return a 64 bit \
-            hash, like the default. The fingerprint and both buckets come from this one value, so \
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0; \
+            it must return a 64 bit hash, like the default. The fingerprint and both buckets come from this \
+            one value, so \
             with a shorter hash (such as `fnv_1a_32`) the false positive rate cannot go below about \
             `elements / 2^hash_bits`, whatever `error_rate` says
     Returns:
@@ -129,7 +130,7 @@ class CuckooFilter:
             max_swaps (int): The number of cuckoo swaps before stopping
             expansion_rate (int): The rate at which to expand
             auto_expand (bool): If the filter should automatically expand
-            hash_function (function): Hashing strategy function to use `hf(key)`
+            hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0
         Returns:
             CuckooFilter: A Cuckoo Filter object
         Raises:
@@ -155,7 +156,7 @@ class CuckooFilter:
         Args:
             error_rate (float): The error rate the filter was created with
             filepath (str): The path to the file to load
-            hash_function (function): Hashing strategy function to use `hf(key)`
+            hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0
         Returns:
             CuckooFilter: A Cuckoo Filter object
         Raises:
@@ -170,7 +171,7 @@ class CuckooFilter:
         Args:
             b (BytesLike): The bytes to load as a Cuckoo Filter
             error_rate (float): The error rate of the cuckoo filter, if used to generate the original filter
-            hash_function (function): Hashing strategy function to use `hf(key)`
+            hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0
         Returns:
             CuckooFilter: A Cuckoo Filter object
         Raises:
@@ -450,7 +451,7 @@ class CuckooFilter:
 
     def _key_hash(self, key: KeyT) -> int:
         """int: the hash of the key"""
-        return self.__hash_func(key)  # type: ignore
+        return self.__hash_func(key, 0)  # type: ignore
 
     def _index_hash(self, hash_val: int) -> int:
         """int: the mix of the key's hash and the filter's seed; it gives the fingerprint and the first bucket"""
