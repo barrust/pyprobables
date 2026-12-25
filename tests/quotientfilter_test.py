@@ -101,6 +101,21 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertRaises(QuotientFilterError, lambda: QuotientFilter(quotient=2))
         self.assertRaises(QuotientFilterError, lambda: QuotientFilter(quotient=32))
 
+    def test_qf_key_hash(self):
+        """key_hash gives the value the *_alt methods take, including with a custom hash function"""
+        from probables import CountingQuotientFilter
+
+        self.assertEqual(QuotientFilter(quotient=8).key_hash("a"), hll_hash64("a") & 0xFFFFFFFF)
+
+        def custom(key, seed=0):
+            return fnv_1a(key, seed + 7)
+
+        for cls in (QuotientFilter, CountingQuotientFilter):
+            qf = cls(quotient=8, hash_function=custom)
+            qf.add_alt(qf.key_hash("a"))
+            self.assertTrue(qf.check("a"))
+            self.assertIn(qf.key_hash("a"), [h if isinstance(h, int) else h[0] for h in qf.get_hashes()])
+
     def test_qf_wide_hash_does_not_cluster(self):
         """a 64 bit hash is mixed before its lower bits are used (fnv_1a's lower bits made 1771-slot clusters)"""
         qf = QuotientFilter(quotient=12, auto_expand=False, hash_function=fnv_1a)
