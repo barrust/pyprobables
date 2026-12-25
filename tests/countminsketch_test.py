@@ -631,7 +631,7 @@ class TestHeavyHitters(unittest.TestCase):
         except NotSupportedError as ex:
             msg = (
                 "Unable to remove elements in the HeavyHitters "
-                "class as it is an un supported action (and does not"
+                "class as it is an unsupported action (and does not "
                 "make sense)!"
             )
             self.assertEqual(str(ex), msg)

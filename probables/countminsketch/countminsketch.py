@@ -64,7 +64,7 @@ class CountMinSketch:
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        """default initilization function"""
+        """default initialization function"""
         # default values
         self.__width = 0
         self.__depth = 0
@@ -125,12 +125,7 @@ class CountMinSketch:
     def __str__(self) -> str:
         """string representation of the count min sketch"""
         msg = (
-            "Count-Min Sketch:\n"
-            "\tWidth: {0}\n"
-            "\tDepth: {1}\n"
-            "\tConfidence: {2}\n"
-            "\tError Rate: {3}\n"
-            "\tElements Added: {4}"
+            "Count-Min Sketch:\n\tWidth: {0}\n\tDepth: {1}\n\tConfidence: {2}\n\tError Rate: {3}\n\tElements Added: {4}"
         )
         return msg.format(
             self.width,
@@ -246,8 +241,8 @@ class CountMinSketch:
         """Return the hashes based on the provided key
 
         Args:
-            key (str): Description of arg1
-            depth (int): Number of permutations of the hash to generate; if None, generate `number_hashes`
+            key (str): The element to hash
+            depth (int): Number of permutations of the hash to generate; if None, generate `depth`
 
         Returns:
             List(int): A list of the hashes for the key in int form"""
@@ -267,7 +262,7 @@ class CountMinSketch:
         """Insert an element by using the hash representation
 
         Args:
-            key (str): The element to insert
+            hashes (list): The hashes representing the element to insert
             num_els (int): The number of times to insert the element
         Returns:
             int: The number of times the element was likely inserted after the insertion"""
@@ -316,7 +311,7 @@ class CountMinSketch:
         """Export the count-min sketch to disk
 
         Args:
-            filename (str): The filename to which the count-min sketch will be written."""
+            file (str|Path|IOBase|mmap): The file or filepath to which the count-min sketch will be written"""
         if not isinstance(file, IOBase | mmap):
             file = resolve_path(file)
             with open(file, "wb") as filepointer:
@@ -327,7 +322,7 @@ class CountMinSketch:
             file.write(self.__FOOTER_STRUCT.pack(self.width, self.depth, self.elements_added))
 
     def join(self, second: "CountMinSketch") -> None:
-        """Join two count-min sketchs into a single count-min sketch; the
+        """Join two count-min sketches into a single count-min sketch; the
         calling count-min sketch will have the resulting combined data
 
         Args:
@@ -335,7 +330,8 @@ class CountMinSketch:
         Raises:
             TypeError: When second is not either a :class:`CountMinSketch`,:class:`CountMeanSketch` \
                 or :class:`CountMeanMinSketch`
-            CountMinSketchError: Raised when the count-min sketches are not of the same dimensions
+            CountMinSketchError: Raised when the count-min sketches are not of the same dimensions or use \
+                different hash functions
         Note:
             The calling count-min sketch will contain the combined data
             once complete
@@ -546,7 +542,7 @@ class HeavyHitters(CountMinSketch):
         filepath (str): Path to file to load
         hash_function (function): Hashing strategy function to use `hf(key, number)`
     Returns:
-        HeavyHitters: A Count-Min Sketch object
+        HeavyHitters: A Heavy Hitters object
     Note:
         Initialization order of operations:
             1) From file
@@ -556,7 +552,12 @@ class HeavyHitters(CountMinSketch):
         Default query type is `min`
     Note:
         For width and depth, width may realistically be in the thousands while depth is \
-            in the single digit to teens"""
+            in the single digit to teens
+    Note:
+        Exports (`export()`, `bytes()`) save only the counts, in the same format as the \
+            C version; the tracked heavy hitters are not saved. After loading, \
+            `heavy_hitters` is empty and fills again as elements are added, and \
+            `num_hitters` must be given again"""
 
     __slots__ = ["__top_x", "__top_x_size", "__num_hitters", "__smallest"]
 
@@ -585,11 +586,11 @@ class HeavyHitters(CountMinSketch):
     ) -> "HeavyHitters":
         """
         Args:
-            b (BytesLike): The bytes to load as a Expanding Bloom Filter
+            b (BytesLike): The bytes to load as a HeavyHitters
             num_hitters (int): The maximum number of distinct elements to track
             hash_function (function): Hashing strategy function to use `hf(key, number)`
         Returns:
-            HeavyHitters: A Bloom Filter object
+            HeavyHitters: A HeavyHitters object
         """
         # the smallest sketch, as parsing replaces the bins
         hh = cls(width=1, depth=1, num_hitters=num_hitters, hash_function=hash_function)
@@ -681,7 +682,7 @@ class HeavyHitters(CountMinSketch):
             Override function"""
         msg = (
             "Unable to remove elements in the HeavyHitters "
-            "class as it is an un supported action (and does not"
+            "class as it is an unsupported action (and does not "
             "make sense)!"
         )
         raise NotSupportedError(msg)
@@ -706,7 +707,7 @@ class StreamThreshold(CountMinSketch):
     """Find and track those elements that are above a certain threshold
 
     Args:
-        threshold (int): The threshold above which an element will be tracked
+        threshold (int): The threshold at or above which an element will be tracked
         width (int): The width of the count-min sketch
         depth (int): The depth of the count-min sketch
         confidence (float): The level of confidence desired
@@ -714,7 +715,7 @@ class StreamThreshold(CountMinSketch):
         filepath (str): Path to file to load
         hash_function (function): Hashing strategy function to use `hf(key, number)`
     Returns:
-        StreamThreshold: A Count-Min Sketch object
+        StreamThreshold: A Stream Threshold object
     Note:
         Initialization order of operations:
             1) From file
@@ -724,7 +725,12 @@ class StreamThreshold(CountMinSketch):
         Default query type is `min`
     Note:
         For width and depth, width may realistically be in the thousands while depth is \
-            in the single digit to teens"""
+            in the single digit to teens
+    Note:
+        Exports (`export()`, `bytes()`) save only the counts, in the same format as the \
+            C version; the tracked elements are not saved. After loading, \
+            `meets_threshold` is empty and fills again as elements are added or removed, and \
+            `threshold` must be given again"""
 
     __slots__ = ["__threshold", "__meets_threshold"]
 
@@ -748,11 +754,11 @@ class StreamThreshold(CountMinSketch):
     ) -> "StreamThreshold":
         """
         Args:
-            b (BytesLike): The bytes to load as a Expanding Bloom Filter
-            threshold (int): The threshold above which an element will be tracked
+            b (BytesLike): The bytes to load as a StreamThreshold
+            threshold (int): The threshold at or above which an element will be tracked
             hash_function (function): Hashing strategy function to use `hf(key, number)`
         Returns:
-            StreamThreshold: A Bloom Filter object
+            StreamThreshold: A StreamThreshold object
         """
         # the smallest sketch, as parsing replaces the bins
         st = cls(width=1, depth=1, threshold=threshold, hash_function=hash_function)

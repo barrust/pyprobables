@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # pyprobables documentation build configuration file, created by
 # sphinx-quickstart on Thu Jul 13 22:20:03 2017.

@@ -1,4 +1,4 @@
-"""BloomFilter and BloomFiter on Disk, python implementation
+"""BloomFilter and BloomFilter on Disk, python implementation
 License: MIT
 Author: Tyler Barrus (barrust@gmail.com)
 URL: https://github.com/barrust/bloom
@@ -97,7 +97,7 @@ class BloomFilter:
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:
-                raise InitializationError("Insufecient parameters to set up the Bloom Filter")
+                raise InitializationError("Insufficient parameters to set up the Bloom Filter")
             # calc values
             fpr, n_hashes, n_bits = self._get_optimized_params(est_elements, false_positive_rate)
             self._set_values(est_elements, fpr, n_hashes, n_bits, hash_function)
@@ -201,7 +201,7 @@ class BloomFilter:
 
     @property
     def bloom(self) -> array:
-        """list(int): The bit/int array"""
+        """array: The bit/int array"""
         return self._bloom
 
     @property
@@ -214,7 +214,7 @@ class BloomFilter:
 
     # Working things
     def clear(self) -> None:
-        """Clear or reset the Counting Bloom Filter"""
+        """Clear or reset the Bloom Filter"""
         self._els_added = 0
         if isinstance(self._bloom, array):
             self._bloom[:] = array(self._typecode, [0]) * self._bloom_length
@@ -225,7 +225,7 @@ class BloomFilter:
         """Return the hashes based on the provided key
 
         Args:
-            key (str): Description of arg1
+            key (str): The element to be hashed
             depth (int): Number of permutations of the hash to generate; if None, generate `number_hashes`
         Returns:
             List(int): A list of the hashes for the key in int form"""
@@ -256,7 +256,7 @@ class BloomFilter:
         Args:
             key (str): The element to be checked
         Returns:
-            bool: True if likely encountered, False if definately not"""
+            bool: True if likely encountered, False if definitely not"""
         return self.check_alt(self.hashes(key))
 
     def check_alt(self, hashes: HashResultsT) -> bool:
@@ -265,7 +265,7 @@ class BloomFilter:
         Args:
             hashes (list): A list of integers representing the key to check
         Returns:
-            bool: True if likely encountered, False if definately not"""
+            bool: True if likely encountered, False if definitely not"""
         for i in range(self._number_hashes):
             k = hashes[i] % self._num_bits
             if (self._bloom[k // 8] & (1 << (k % 8))) == 0:
@@ -289,7 +289,7 @@ class BloomFilter:
         """Export the Bloom Filter to disk
 
         Args:
-            file (str): The file or filepath to which the Bloom Filter will be written."""
+            file (str|Path|IOBase|mmap): The file or filepath to which the Bloom Filter will be written."""
         if not isinstance(file, IOBase | mmap):
             file = resolve_path(file)
             with open(file, "wb") as filepointer:
@@ -530,7 +530,7 @@ class BloomFilter:
     @classmethod
     def _parse_footer(cls, stct: Struct, d: BytesLike) -> tuple[int, int, float, int, int]:
         """parse footer returning the data: estimated elements, elements added,
-        false positive rate, hash function, number hashes, number bits"""
+        false positive rate, number hashes, number bits"""
         e_elms, e_added, fpr = stct.unpack_from(bytearray(d))
 
         est_elements = e_elms
@@ -553,7 +553,7 @@ class BloomFilter:
         return int.from_bytes(bytes(self._bloom[: self.bloom_length]), "little")
 
     def _get_element(self, idx: int) -> int:
-        """wrappper for getting an element from the Bloom Filter!"""
+        """wrapper for getting an element from the Bloom Filter!"""
         return self._bloom[idx]
 
     def _verify_bloom_similarity(self, second: SimpleBloomT) -> bool:
@@ -581,7 +581,7 @@ class BloomFilterOnDisk(BloomFilter):
         NotSupportedError: Loading using a hex string is not supported
     Note:
         Initialization order of operations:
-            1) Esimated elements and false positive rate
+            1) Estimated elements and false positive rate
             2) From Hex String
             3) Only filepath provided
     """
@@ -620,7 +620,7 @@ class BloomFilterOnDisk(BloomFilter):
         elif is_valid_file(self._filepath):
             self._load(self._filepath, hash_function)
         else:
-            raise InitializationError("Insufecient parameters to set up the On Disk Bloom Filter")
+            raise InitializationError("Insufficient parameters to set up the On Disk Bloom Filter")
 
     def __del__(self) -> None:
         """handle if user doesn't close the on disk Bloom Filter"""
@@ -690,7 +690,7 @@ class BloomFilterOnDisk(BloomFilter):
     _UPDATE_OFFSET = Struct("Qf")
 
     def _get_element(self, idx: int) -> int:
-        """wrappper to use similar functions always!"""
+        """wrapper to use similar functions always!"""
         return self._bloom[idx]
 
     def __write_elements_added(self):

@@ -19,7 +19,7 @@ class InitializationError(ProbablesBaseException):
     """Initialization Exception
 
     Args:
-        message (str): The initialization error messge"""
+        message (str): The initialization error message"""
 
     def __init__(self, message: str) -> None:
         self.message = message

@@ -163,7 +163,6 @@ class TestHyperLogLogPlusPlus(unittest.TestCase):
         hllpp = HyperLogLogPlusPlus(precision=10)
         data = bytearray(bytes(hllpp))
         footer = Struct("<IQ")
-        header = Struct("<4sBB")
         precision_field = Struct("<I")
         footer_start = len(data) - footer.size
         data[footer_start : footer_start + 4] = precision_field.pack(3)
@@ -180,7 +179,6 @@ class TestHyperLogLogPlusPlus(unittest.TestCase):
         """Test that wrong HLL++ version is rejected"""
         hllpp = HyperLogLogPlusPlus(precision=10)
         data = bytearray(bytes(hllpp))
-        header = Struct("<4sBB")
         data[4] = 99
         self.assertRaises(InitializationError, lambda: HyperLogLogPlusPlus.frombytes(bytes(data)))
 
@@ -229,7 +227,7 @@ class TestHyperLogLogPlusPlus(unittest.TestCase):
             hllpp._registers[idx] = 255
         estimate = hllpp.estimate()
         self.assertTrue(math.isfinite(estimate))
-        self.assertLessEqual(estimate, float((1 << 64)))
+        self.assertLessEqual(estimate, float(1 << 64))
 
     def test_hllpp_merge_associative_commutative(self):
         """Test merge operation associativity and commutativity"""
@@ -503,10 +501,7 @@ class TestHyperLogLogPlusPlus(unittest.TestCase):
         )
         for malformed in malformed_streams:
             with self.subTest(malformed=malformed):
-                self.assertRaises(
-                    InitializationError,
-                    lambda: HyperLogLogPlusPlus.frombytes(malformed),
-                )
+                self.assertRaises(InitializationError, HyperLogLogPlusPlus.frombytes, malformed)
 
     def test_hllpp_sparse_accuracy_across_seeds_and_promotion(self):
         """Sparse estimates match dense estimates before promotion and remain accurate after."""
@@ -686,7 +681,7 @@ class TestHyperLogLogPlusPlusReviewFixes(unittest.TestCase):
             hllpp = HyperLogLogPlusPlus(precision=precision)
             raw_points = RAW_ESTIMATE_DATA[precision]
             estimates = list(raw_points)
-            estimates += [(low + high) / 2 for low, high in zip(raw_points, raw_points[1:])]
+            estimates += [(low + high) / 2 for low, high in zip(raw_points, raw_points[1:], strict=False)]
             estimates += [rng.uniform(0, raw_points[-1] * 1.1) for _ in range(200)]
             estimates += [0.0, raw_points[0] - 1, raw_points[-1] + 1]
             for estimate in estimates:

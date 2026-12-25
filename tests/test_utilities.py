@@ -5,10 +5,9 @@ import os
 import subprocess
 import sys
 import unittest
-import warnings
-from unittest import mock
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))

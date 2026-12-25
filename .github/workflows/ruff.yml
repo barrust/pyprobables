@@ -1,15 +1,17 @@
 name: Ruff
 on: [workflow_dispatch, pull_request]
 jobs:
-  build:
+  ruff:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Python
-        uses: actions/setup-python@v7
+      - name: Lint
+        uses: astral-sh/ruff-action@v4.1.0
         with:
-          python-version: "3.13"
-      - uses: astral-sh/ruff-action@v3
+          version: "0.17.8"
+          args: "check"
+      - name: Check formatting
+        uses: astral-sh/ruff-action@v4.1.0
         with:
-          args: "check --fix"
-        continue-on-error: false
+          version: "0.17.8"
+          args: "format --check"

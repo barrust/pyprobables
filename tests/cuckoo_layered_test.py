@@ -18,7 +18,7 @@ from probables import (  # noqa: E402
     CuckooFilterFullError,
     InitializationError,
 )
-from probables.cuckoo._layer import CuckooLayer, index_hash  # noqa: E402
+from probables.cuckoo._layer import CuckooLayer  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
 from tests.utilities import fixed_cuckoo_seed  # noqa: E402
 
