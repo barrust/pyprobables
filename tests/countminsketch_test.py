@@ -1077,6 +1077,15 @@ class TestHashCount(unittest.TestCase):
         self.assertEqual(cms.check("a"), 5)
 
 
+class TestStreamThresholdValidation(unittest.TestCase):
+    def test_threshold_must_be_an_integer(self):
+        """a threshold that is not an integer is rejected up front (it failed on the first add)"""
+        for threshold in (None, "10", 1.5, True):
+            with self.subTest(threshold=threshold):
+                self.assertRaises(InitializationError, StreamThreshold, width=10, depth=2, threshold=threshold)
+        self.assertEqual(StreamThreshold(width=10, depth=2, threshold=-1).threshold, -1)
+
+
 class TestTrackedElementsAreCopies(unittest.TestCase):
     def test_heavy_hitters_copy(self):
         """changing the returned heavy hitters does not change the sketch (it corrupted it)"""

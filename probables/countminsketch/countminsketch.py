@@ -762,6 +762,8 @@ class StreamThreshold(CountMinSketch):
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
+        if isinstance(threshold, bool) or not isinstance(threshold, int):
+            raise InitializationError("StreamThreshold: threshold must be an integer")
         super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
