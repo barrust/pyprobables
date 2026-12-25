@@ -18,10 +18,22 @@ from probables import (  # noqa: E402
     CuckooFilterFullError,
     InitializationError,
 )
-from probables.cuckoo._layer import CuckooLayer  # noqa: E402
+from probables.cuckoo._layer import CuckooLayer, index_hash  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
+from tests.utilities import fixed_cuckoo_seed  # noqa: E402
 
 DELETE_TEMP_FILES = True
+
+# these tests depend on where keys land, so they use seed 0 (the layout without a seed); see cuckoo_seed_test.py
+_FIXED_SEED = fixed_cuckoo_seed()
+
+
+def setUpModule():
+    _FIXED_SEED.start()
+
+
+def tearDownModule():
+    _FIXED_SEED.stop()
 
 
 def random_keys(seed: int, count: int, prefix: str = "k") -> list[str]:
@@ -31,7 +43,8 @@ def random_keys(seed: int, count: int, prefix: str = "k") -> list[str]:
 
 def locate(cko: CuckooFilter, key: str) -> tuple[int, int, int]:
     """the fingerprint and buckets of a key in the first table"""
-    return cko._layers[0].locate(cko._key_hash(key))
+    hash_val = cko._key_hash(key)
+    return cko._layers[0].locate(cko._index_hash(hash_val))
 
 
 def same_fingerprint_pair(cko: CuckooFilter) -> tuple[str, str]:
@@ -122,7 +135,7 @@ class TestCuckooLayer(unittest.TestCase):
             self.assertEqual(idx_1, layer.alternate(idx_2, fingerprint))
 
     def test_fingerprint_never_empty(self):
-        """a hash with zero fingerprint bits should not produce the empty marker"""
+        """a mixed hash with zero fingerprint bits should not produce the empty marker"""
         layer = CuckooLayer(capacity=10, bucket_size=4, fingerprint_bits=8)
         fingerprint, _, _ = layer.locate(0xABCD00)
         self.assertEqual(1, fingerprint)
@@ -288,7 +301,9 @@ class TestCuckooExport(unittest.TestCase):
         """an expanded counting filter keeps every element and count through export and load"""
         cko = self._round_trip(CountingCuckooFilter)
         self.assertEqual(2, cko.check("key-7"))
-        self.assertEqual(1001, cko.unique_elements)
+        # 1001 different keys; a few may share an entry with a key of the same fingerprint and buckets
+        self.assertEqual(sum(len(bucket) for bucket in cko.buckets), cko.unique_elements)
+        self.assertGreater(cko.unique_elements, 990)
 
     def test_load_file(self):
         """load_error_rate checks the stored error rate"""

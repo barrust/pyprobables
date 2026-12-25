@@ -4,6 +4,7 @@ Author: Tyler Barrus (barrust@gmail.com)
 """
 
 import math
+import secrets
 from collections.abc import Callable, Sequence
 from io import BytesIO, IOBase
 from mmap import mmap
@@ -49,7 +50,12 @@ class CuckooFilter:
     Note:
         Adding a key whose fingerprint is already stored in one of its buckets does nothing, so two
         different keys can share an entry (as often as a false positive) and removing one of them
-        removes the other. Only remove keys that were added."""
+        removes the other. Only remove keys that were added.
+
+        Each filter picks a random seed, saved in its export, that changes the fingerprints and buckets of
+        keys, so keys cannot be chosen to overload a few buckets and force expansions. The same elements give a
+        different export each time. For keys from untrusted sources, a keyed `hash_function` (such as
+        `blake2b` with a secret key) is stronger."""
 
     __slots__ = (
         "_bucket_size",
@@ -61,10 +67,11 @@ class CuckooFilter:
         "_error_rate",
         "_inserted_elements",
         "_unique_elements",
+        "_seed",
     )
 
-    # header: magic, format version, counting, bucket_size, max_swaps, error_rate, number of layers
-    _HEADER = Struct("<4sBBIIdI")
+    # header: magic, format version, counting, bucket_size, max_swaps, error_rate, number of layers, seed
+    _HEADER = Struct("<4sBBIIdIQ")
     _LAYER_HEADER = Struct("<QB")  # capacity, fingerprint bits
     _MAGIC = b"PCKF"
     _VERSION = 1
@@ -321,10 +328,10 @@ class CuckooFilter:
         Raises:
             CuckooFilterFullError: When element not inserted after maximum number of swaps or 'kicks'"""
         hash_val = self._key_hash(key)
-        mixed = index_hash(hash_val)
-        if self._find(hash_val, mixed) is not None:  # already there, nothing to do
+        mixed = self._index_hash(hash_val)
+        if self._find(mixed) is not None:  # already there, nothing to do
             return
-        self._insert(hash_val, mixed, 1)
+        self._insert(mixed, 1)
         self._unique_elements += 1
         self._inserted_elements += 1
 
@@ -336,7 +343,7 @@ class CuckooFilter:
         Returns:
             bool: True if likely present, False if definately not"""
         hash_val = self._key_hash(key)
-        return self._find(hash_val, index_hash(hash_val)) is not None
+        return self._find(self._index_hash(hash_val)) is not None
 
     def remove(self, key: KeyT) -> bool:
         """Remove an element from the filter
@@ -346,7 +353,7 @@ class CuckooFilter:
         Returns:
             bool: True if removed, False if not present"""
         hash_val = self._key_hash(key)
-        found = self._find(hash_val, index_hash(hash_val))
+        found = self._find(self._index_hash(hash_val))
         if found is None:
             return False
         layer, slot = found
@@ -377,6 +384,7 @@ class CuckooFilter:
                 self.max_swaps,
                 self._error_rate,
                 len(self._layers),
+                self._seed,
             )
         )
         for layer in self._layers:
@@ -424,6 +432,8 @@ class CuckooFilter:
         self.__hash_func = fnv_1a if hash_function is None else hash_function
         self._inserted_elements = 0
         self._unique_elements = 0
+        # a secret per filter: without it, chosen keys can overload two buckets and force expansions
+        self._seed = secrets.randbits(64)
 
     def _valid_expansion_rate(self, val: Any, error: type[Exception]) -> int:
         """int: `val` as an integer expansion rate, raising `error` if it is not a whole number above 1"""
@@ -442,29 +452,33 @@ class CuckooFilter:
         """int: the hash of the key"""
         return self.__hash_func(key)  # type: ignore
 
-    def _find(self, hash_val: int, mixed: int) -> tuple[CuckooLayer, int] | None:
+    def _index_hash(self, hash_val: int) -> int:
+        """int: the mix of the key's hash and the filter's seed; it gives the fingerprint and the first bucket"""
+        return index_hash(hash_val ^ self._seed)
+
+    def _find(self, mixed: int) -> tuple[CuckooLayer, int] | None:
         """Find the layer and slot holding the key's fingerprint, or None"""
         for layer in self._layers:
-            fingerprint, idx_1, idx_2 = layer.locate(hash_val, mixed)
+            fingerprint, idx_1, idx_2 = layer.locate(mixed)
             slot = layer.find(fingerprint, idx_1, idx_2)
             if slot != -1:
                 return layer, slot
         return None
 
-    def _insert(self, hash_val: int, mixed: int, count: int) -> None:
+    def _insert(self, mixed: int, count: int) -> None:
         """Insert a key's fingerprint into the first table with room for it, expanding if allowed"""
         # reuse space freed by removals in older tables before kicking in the newest one
         for layer in self._layers[:-1]:
-            if layer.place(*layer.locate(hash_val, mixed), count=count):
+            if layer.place(*layer.locate(mixed), count=count):
                 return
         newest = self._layers[-1]
-        if newest.insert(*newest.locate(hash_val, mixed), self.max_swaps, count):
+        if newest.insert(*newest.locate(mixed), self.max_swaps, count):
             return
         if not self.auto_expand:
             msg = f"The {self.__class__.__name__} is currently full"
             raise CuckooFilterFullError(msg)
         layer = self._next_layer()
-        if not layer.insert(*layer.locate(hash_val, mixed), self.max_swaps, count):  # pragma: no cover
+        if not layer.insert(*layer.locate(mixed), self.max_swaps, count):  # pragma: no cover
             # an empty table always has room; kept so a failure can never lose the key silently
             msg = f"The {self.__class__.__name__} failed to expand"
             raise CuckooFilterFullError(msg)
@@ -512,7 +526,7 @@ class CuckooFilter:
 
         Raises:
             ValueError: If the header is not valid for this filter type"""
-        _, version, counting, bucket_size, max_swaps, error_rate, num_layers = header
+        _, version, counting, bucket_size, max_swaps, error_rate, num_layers, _ = header
         if version != self._VERSION:
             raise ValueError(f"unsupported format version {version}")
         if counting != int(self._counting):
@@ -565,7 +579,7 @@ class CuckooFilter:
                 "0.8.0 use an incompatible layout and must be rebuilt from the original elements"
             )
             raise InitializationError(msg)
-        bucket_size, max_swaps, error_rate, num_layers = header[3:]
+        bucket_size, max_swaps, error_rate, num_layers, seed = header[3:]
         try:
             self._check_header(header)
             self._bucket_size = bucket_size
@@ -575,6 +589,7 @@ class CuckooFilter:
             raise InitializationError(msg) from ex
         self.__max_cuckoo_swaps = max_swaps
         self._error_rate = error_rate
+        self._seed = seed
         self._layers = layers
         self._unique_elements = sum(layer.occupied() for layer in layers)
         self._inserted_elements = sum(layer.total_count() for layer in layers)
