@@ -3,6 +3,8 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* The default FNV-1a hashes (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hash text as its UTF-8 bytes instead of its code points, so text and bytes keys agree and filters match the C libraries; ASCII keys hash as before. Filters and sketches that hold non-ASCII text keys must be rebuilt
+
 `CuckooFilter` and `CountingCuckooFilter` use a new layout and export format; filters exported by earlier versions raise an `InitializationError` on load and must be rebuilt from the original elements
 
 * `Cuckoo Filter`; see [#154](https://github.com/barrust/pyprobables/issues/154)
