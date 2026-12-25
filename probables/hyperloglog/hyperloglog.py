@@ -242,7 +242,7 @@ class HyperLogLog:
 
     def _set_precision(self, precision: int) -> None:
         """Set the sketch precision"""
-        if precision < 4 or precision > 20:
+        if isinstance(precision, bool) or not isinstance(precision, int) or precision < 4 or precision > 20:
             raise InitializationError("HyperLogLog: precision must be between 4 and 20")
         self.__precision = precision
 

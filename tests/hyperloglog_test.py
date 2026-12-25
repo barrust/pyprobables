@@ -106,6 +106,15 @@ class TestHyperLogLog(unittest.TestCase):
         self.assertGreaterEqual(first.cardinality(), 900)
         self.assertLessEqual(first.cardinality(), 1100)
 
+    def test_hll_precision_must_be_an_integer(self):
+        """a precision that is not an integer raises InitializationError (it raised an unrelated TypeError)"""
+        from probables import HyperLogLogPlusPlus
+
+        for cls in (HyperLogLog, HyperLogLogPlusPlus):
+            for precision in (14.0, "a", None, True):
+                with self.subTest(cls=cls.__name__, precision=precision):
+                    self.assertRaises(InitializationError, cls, precision=precision)
+
     def test_hll_merge_error(self):
         """Test HyperLogLog merge errors"""
         first = HyperLogLog(precision=10)
