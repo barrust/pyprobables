@@ -5,8 +5,8 @@ import random
 import sys
 import unittest
 from collections import Counter
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))

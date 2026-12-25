@@ -147,7 +147,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
         self.addCleanup(random.setstate, random.getstate())
         random.seed(15)
         cko = CountingCuckooFilter(capacity=8, bucket_size=1, max_swaps=2)
-        added = ["k{}".format(i) for i in range(18)]
+        added = [f"k{i}" for i in range(18)]
         for key in added:
             cko.add(key)
         self.assertEqual(32, cko.capacity)  # earlier expansions succeeded

@@ -1046,7 +1046,7 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
             first.add(f"a{i}")
             second.add(f"b{i % 250}")
             second.add(f"a{i % 100}")
-        pairs = list(zip(first.bloom, second.bloom))
+        pairs = list(zip(first.bloom, second.bloom, strict=True))
         self.assertEqual(sum(bin(x).count("1") for x in first.bloom), first._cnt_number_bits_set())
         self.assertEqual([x | y for x, y in pairs], list(first.union(second).bloom))
         self.assertEqual([x & y for x, y in pairs], list(first.intersection(second).bloom))

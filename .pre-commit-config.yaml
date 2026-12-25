@@ -9,13 +9,9 @@ repos:
         -   id: trailing-whitespace
         -   id: debug-statements
 
-    -   repo: https://github.com/psf/black
-        rev: 20.8b1
+    -   repo: https://github.com/astral-sh/ruff-pre-commit
+        rev: v0.17.8
         hooks:
-        -   id: black
-            exclude: ^docs/
-    -   repo: https://github.com/pycqa/isort
-        rev: 5.6.3
-        hooks:
-        -   id: isort
-            exclude: ^docs/
+        -   id: ruff-check
+            args: [--fix]
+        -   id: ruff-format
