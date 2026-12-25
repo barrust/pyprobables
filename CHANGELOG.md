@@ -1,5 +1,9 @@
 # PyProbables Changelog
 
+### Version 0.7.4
+
+* `CuckooFilter` and `CountingCuckooFilter`: fix `error_rate` after `frombytes()` of a filter with a non-default `bucket_size`
+
 ### Version 0.7.3
 
 * Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026; see [#179](https://github.com/barrust/pyprobables/pull/179)
