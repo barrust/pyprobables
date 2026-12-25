@@ -275,17 +275,17 @@ class TestCuckooFilter(unittest.TestCase):
     def test_cuckoo_filter_l_fact(self):
         """test the load factor of the cuckoo filter"""
         cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=10)
-        self.assertEqual(cko.load_factor(), 0.0)
+        self.assertEqual(cko.load_factor, 0.0)
         for i in range(50):
             cko.add(str(i))
-        self.assertEqual(cko.load_factor(), 0.25)
+        self.assertEqual(cko.load_factor, 0.25)
         for i in range(50):
             cko.add(str(i + 50))
 
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
     def test_cuckoo_filter_export(self):
         """test exporting a cuckoo filter"""
@@ -352,7 +352,7 @@ class TestCuckooFilter(unittest.TestCase):
             self.assertEqual(10000, ckf.capacity)
             self.assertEqual(4, ckf.bucket_size)
             self.assertEqual(500, ckf.max_swaps)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_cuckoo_filter_unload(self):
         """test failing to load a saved cuckoo filter"""
@@ -576,7 +576,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
             self.assertEqual(3, ckf.fingerprint_size)
             self.assertEqual(21, ckf.fingerprint_size_bits)
             self.assertEqual(0.00001, ckf.error_rate)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""

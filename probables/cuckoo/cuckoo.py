@@ -200,7 +200,7 @@ class CuckooFilter:
             f"{self.__class__.__name__}:\n"
             f"\tCapacity: {self.capacity}\n"
             f"\tTotal Bins: {self.capacity * self.bucket_size}\n"
-            f"\tLoad Factor: {self.load_factor() * 100}%\n"
+            f"\tLoad Factor: {self.load_factor * 100}%\n"
             f"\tInserted Elements: {self.elements_added}\n"
             f"\tMax Swaps: {self.max_swaps}\n"
             f"\tExpansion Rate: {self.expansion_rate}\n"
@@ -323,8 +323,12 @@ class CuckooFilter:
         self._layers = [self._new_layer(self._layers[0].capacity, val * 8)]
         self._error_rate = self._calc_error_rate(val * 8)
 
+    @property
     def load_factor(self) -> float:
-        """float: How full the Cuckoo Filter is currently"""
+        """float: How full the Cuckoo Filter is currently
+
+        Note:
+            Not settable"""
         return self._unique_elements / (self.capacity * self.bucket_size)
 
     def add(self, key: KeyT):

@@ -226,24 +226,24 @@ class TestCountingCuckooFilter(unittest.TestCase):
     def test_c_cuckoo_filter_l_fact(self):
         """test the load factor of the counting cuckoo filter"""
         cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=10)
-        self.assertEqual(cko.load_factor(), 0.0)
+        self.assertEqual(cko.load_factor, 0.0)
         for i in range(50):
             cko.add(str(i))
-        self.assertEqual(cko.load_factor(), 0.25)
+        self.assertEqual(cko.load_factor, 0.25)
         for i in range(50):
             cko.add(str(i + 50))
 
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
         for i in range(100):
             cko.add(str(i))
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
     def test_c_cuckoo_filter_export(self):
         """test exporting a counting cuckoo filter"""
@@ -313,7 +313,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
             self.assertEqual(1000, ckf.capacity)
             self.assertEqual(2, ckf.bucket_size)
             self.assertEqual(500, ckf.max_swaps)
-            self.assertEqual(0.05, ckf.load_factor())
+            self.assertEqual(0.05, ckf.load_factor)
 
     def test_c_cuckoo_filter_expand_els(self):
         """test out the expansion of the counting cuckoo filter"""
@@ -450,7 +450,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
             self.assertEqual(21, ckf.fingerprint_size_bits)
             self.assertEqual(3, ckf.fingerprint_size)
             self.assertEqual(0.00001, ckf.error_rate)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_c_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""

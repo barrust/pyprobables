@@ -136,6 +136,14 @@ class TestCuckooLen(unittest.TestCase):
         self.assertEqual(len(cko), 3)  # the counting filter counts repeats
 
 
+class TestCuckooLoadFactor(unittest.TestCase):
+    def test_load_factor_is_a_property(self):
+        """load_factor is a property, as on the quotient filters (it was a method)"""
+        cko = CuckooFilter(capacity=10, bucket_size=4)
+        cko.add("a")
+        self.assertEqual(cko.load_factor, 1 / 40)
+
+
 class TestCuckooHashContract(unittest.TestCase):
     def test_hash_called_with_seed(self):
         """the cuckoo filters call hf(key, 0) like the quotient filters and HyperLogLog (they called hf(key))"""
@@ -321,7 +329,7 @@ class TestCuckooExport(unittest.TestCase):
         self.assertEqual(cko.layers, cko2.layers)
         self.assertEqual(cko.capacity, cko2.capacity)
         self.assertEqual(cko.elements_added, cko2.elements_added)
-        self.assertEqual(cko.load_factor(), cko2.load_factor())
+        self.assertEqual(cko.load_factor, cko2.load_factor)
         for key in keys:
             self.assertTrue(cko2.check(key))
         cko2.add("one more")

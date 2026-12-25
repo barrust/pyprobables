@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* `CuckooFilter.load_factor` is a property, as on the quotient filters; write `cko.load_factor` instead of `cko.load_factor()`
 * `CuckooFilter` and `CountingCuckooFilter` support `len()` (the number of elements added, with repeats for the counting filter), so an empty filter is falsy, like the quotient filters and HyperLogLog
 * `CountingCuckooFilter.remove()` returns the count after removing (0 if absent) instead of `True`/`False`, and `add()` returns the new count, like `CountingBloomFilter` and `CountingQuotientFilter`; `if ccf.remove(key):` is now false when the last copy is removed
 * Negative `num_els`: `HeavyHitters.add` raises `NotSupportedError` (lowering a count is a removal, which it does not support) and `CountingBloomFilter.add`/`remove` raise `ValueError` (add acted as a remove, and remove as an add). A plain Count-Min Sketch still accepts negative counts, and `StreamThreshold` now stops tracking a key that a negative count drops below the threshold
