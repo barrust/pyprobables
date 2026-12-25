@@ -678,10 +678,15 @@ class HeavyHitters(CountMinSketch):
             num_els (int): The number of instances to add
         Returns:
             int: Number of times key has been inserted
+        Raises:
+            NotSupportedError: If num_els is negative; lowering a count is a removal, which the \
+                heavy hitters cannot track
         Note:
             Different key signature than the normal :class:`CountMinSketch`
         Note:
             Override function"""
+        if num_els < 0:
+            raise NotSupportedError("HeavyHitters: num_els cannot be negative, as removing is not supported")
         res = super().add_alt(hashes, num_els)
 
         # Update the heavy hitters. Once full, __smallest is a lower bound on the smallest tracked
@@ -690,8 +695,6 @@ class HeavyHitters(CountMinSketch):
         top_x = self.__top_x
         if key in top_x:  # already tracked: update it
             top_x[key] = res
-            if res < self.__smallest:  # a negative num_els can lower a count
-                self.__smallest = res
         elif self.__top_x_size < self.__num_hitters:  # still have room
             top_x[key] = res
             self.__top_x_size = len(top_x)
@@ -866,6 +869,8 @@ class StreamThreshold(CountMinSketch):
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
             self.__meets_threshold[key] = res
+        else:  # a negative num_els can drop a tracked key below the threshold
+            self.__meets_threshold.pop(key, None)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore

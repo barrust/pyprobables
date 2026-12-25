@@ -947,6 +947,28 @@ class TestStreamThreshold(unittest.TestCase):
         self.assertRaises(NotSupportedError, lambda: st1.join(st2))
 
 
+class TestNegativeCounts(unittest.TestCase):
+    def test_heavy_hitters_reject_negative(self):
+        """a negative count is a removal, which HeavyHitters does not support (it lowered the count)"""
+        hh = HeavyHitters(num_hitters=2, width=100, depth=3)
+        hh.add("a", 5)
+        self.assertRaises(NotSupportedError, hh.add, "a", -3)
+        self.assertEqual(hh.check("a"), 5)
+
+    def test_stream_threshold_negative_drops_key(self):
+        """a negative count that drops a key below the threshold stops tracking it (it stayed tracked)"""
+        st = StreamThreshold(threshold=10, width=100, depth=3)
+        st.add("a", 12)
+        st.add("a", -11)
+        self.assertEqual(st.check("a"), 1)
+        self.assertEqual(st.meets_threshold, {})
+
+    def test_count_min_sketch_keeps_negative(self):
+        """a plain Count-Min Sketch still accepts negative counts"""
+        cms = CountMinSketch(width=100, depth=3)
+        self.assertEqual(cms.add("a", -2), -2)
+
+
 class TestTrackedQueryType(unittest.TestCase):
     def test_tracked_sketches_cannot_change_query_type(self):
         """changing the query type left the tracked counts computed with the old one"""
@@ -1064,9 +1086,8 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual({"a": 25, "c": 30, "e": 21}, hh.heavy_hitters)
         hh.add("f", 21)  # ties with the smallest ("e"): not tracked
         self.assertEqual({"a": 25, "c": 30, "e": 21}, hh.heavy_hitters)
-        hh.add("c", -26)  # a negative count lowers "c" to 4, below the others
-        hh.add("g", 5)  # larger than "c" (4): replaces it
-        self.assertEqual({"a": 25, "e": 21, "g": 5}, hh.heavy_hitters)
+        hh.add("g", 22)  # larger than "e" (21): replaces it
+        self.assertEqual({"a": 25, "c": 30, "g": 22}, hh.heavy_hitters)
 
     def test_clear_in_place(self):
         """clear() zeroes the same bins"""

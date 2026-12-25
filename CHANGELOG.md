@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* Negative `num_els`: `HeavyHitters.add` raises `NotSupportedError` (lowering a count is a removal, which it does not support) and `CountingBloomFilter.add`/`remove` raise `ValueError` (add acted as a remove, and remove as an add). A plain Count-Min Sketch still accepts negative counts, and `StreamThreshold` now stops tracking a key that a negative count drops below the threshold
 * Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, and raises `ValueError` for anything else; other values silently became `'min'`, hiding typos. `HeavyHitters` and `StreamThreshold` raise `NotSupportedError` when it is changed, since their tracked counts were computed with the old query
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set, as the C library does; the -1 also went into `elements_added` of a union or intersection, which then failed to export
 * Only the sizing arguments are positional; every other constructor and `frombytes` argument must be passed by name (e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`, `CountMinSketch(width, depth, *, ...)`, `QuotientFilter(quotient, *, ...)`). Arguments in the wrong position were silently bound to the wrong parameter, e.g. `RotatingBloomFilter(10, 0.1, "/path")` set `max_queue_size`. `RotatingBloomFilter.frombytes` gets a `max_queue_size` default of 10, and `BloomFilterOnDisk` loses its `hex_string` parameter, which only raised `NotSupportedError`

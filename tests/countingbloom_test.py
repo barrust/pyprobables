@@ -541,6 +541,16 @@ class TestCountingBloomFilter(unittest.TestCase):
         self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
 
 
+class TestCountingBloomNegativeCounts(unittest.TestCase):
+    def test_negative_num_els_rejected(self):
+        """negative counts raise (add acted as remove, and a large one raised OverflowError partway)"""
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("x", 3)
+        self.assertRaises(ValueError, blm.add, "x", -2)
+        self.assertRaises(ValueError, blm.remove, "x", -2)
+        self.assertEqual(blm.check("x"), 3)
+
+
 class TestCountingBloomFilterReviewFixes(unittest.TestCase):
     """Regression tests for issues found in code review"""
 
