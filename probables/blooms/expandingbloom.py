@@ -47,6 +47,7 @@ class ExpandingBloomFilter:
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ):
@@ -78,7 +79,7 @@ class ExpandingBloomFilter:
     _BLOOM_ELEMENT_SIZE = Struct("B").size
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "ExpandingBloomFilter":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "ExpandingBloomFilter":
         """
         Args:
             b (BytesLike): The bytes to load as an Expanding Bloom Filter
@@ -277,6 +278,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         max_queue_size: int = 10,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
@@ -292,7 +294,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
 
     @classmethod
     def frombytes(  # type:ignore
-        cls, b: BytesLike, max_queue_size: int, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, max_queue_size: int, hash_function: HashFuncT | None = None
     ) -> "RotatingBloomFilter":
         """
         Args:

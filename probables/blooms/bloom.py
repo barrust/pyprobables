@@ -70,6 +70,7 @@ class BloomFilter:
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         filepath: str | Path | None = None,
         hex_string: str | None = None,
         hash_function: HashFuncT | None = None,
@@ -326,7 +327,7 @@ class BloomFilter:
             print("const unsigned char bloom[] = {", *data, "};", sep="\n", file=file)
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "BloomFilter":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "BloomFilter":
         """
         Args:
             b (BytesLike): The bytes to load as a Bloom Filter
@@ -579,13 +580,10 @@ class BloomFilterOnDisk(BloomFilter):
         filepath (str): Path to file to load
         est_elements (int): The number of estimated elements to be added
         false_positive_rate (float): The desired false positive rate
-        hex_string (str): Hex based representation to be loaded
         hash_function (function): Hashing strategy function to use \
         `hf(key, number)`
     Returns:
         BloomFilterOnDisk: A Bloom Filter object
-    Raises:
-        NotSupportedError: Loading using a hex string is not supported
     Note:
         Initialization order of operations:
             1) A non-empty file at filepath is loaded (it is never overwritten)
@@ -599,21 +597,18 @@ class BloomFilterOnDisk(BloomFilter):
         filepath: str | Path,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
-        hex_string: str | None = None,
+        *,
         hash_function: HashFuncT | None = None,
     ) -> None:
         # set some things up
         self._filepath = resolve_path(filepath)
         self.__file_pointer: BufferedRandom | None = None
-        super().__init__(est_elements, false_positive_rate, filepath, hex_string, hash_function)
+        super().__init__(est_elements, false_positive_rate, filepath=filepath, hash_function=hash_function)
 
     def _load_init(self, filepath, hash_function, hex_string, est_elements, false_positive_rate):
         """Handle setting params and loading everything as needed"""
         self._type = "regular-on-disk"
         self._on_disk = True
-        if is_hex_string(hex_string):
-            msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
-            raise NotSupportedError(msg)
         if is_valid_file(self._filepath) and os.path.getsize(self._filepath) > 0:  # never overwrite a filter
             self._load(self._filepath, hash_function)
         elif est_elements is not None and false_positive_rate is not None:
@@ -685,7 +680,7 @@ class BloomFilterOnDisk(BloomFilter):
         self.__write_elements_added()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "BloomFilterOnDisk":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "BloomFilterOnDisk":
         """
         Raises: NotSupportedError
         """

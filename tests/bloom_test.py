@@ -873,26 +873,11 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             hex_out = blm.export_hex()
             self.assertEqual(hex_out, hex_val)
 
-    def test_bfod_load_hex(self):
-        """test that page error is thrown correctly"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            hex_val = "85f240623b6d9459000000000000000a000000000000000a3d4ccccd"
-            self.assertRaises(
-                NotSupportedError,
-                lambda: BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val),
-            )
-
-    def test_bfod_load_hex_msg(self):
-        """test that page error is thrown correctly"""
+    def test_bfod_no_hex_string(self):
+        """the on disk Bloom Filter has no hex_string parameter (it only ever raised NotSupportedError)"""
         hex_val = "85f240623b6d9459000000000000000a000000000000000a3d4ccccd"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            try:
-                BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val)
-            except NotSupportedError as ex:
-                msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
-                self.assertEqual(str(ex), msg)
-            else:
-                self.assertEqual(True, False)
+            self.assertRaises(TypeError, lambda: BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val))
 
     def test_bfod_export_c_header(self):
         """test exporting a c header"""

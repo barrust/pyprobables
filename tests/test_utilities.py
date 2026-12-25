@@ -27,6 +27,33 @@ from tests.utilities import _version_tuple, different_hash, fail_after  # noqa: 
 DELETE_TEMP_FILES = True
 
 
+class TestKeywordOnlyArguments(unittest.TestCase):
+    def test_only_sizing_arguments_are_positional(self):
+        """arguments after the sizing ones must be named (RotatingBloomFilter(10, 0.1, "/x") set max_queue_size)"""
+        import probables as pb
+
+        b = bytes(pb.BloomFilter(10, 0.1))
+        cases = [
+            lambda: pb.BloomFilter(10, 0.1, "/x"),
+            lambda: pb.CountingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.ExpandingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.RotatingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.BloomFilter.frombytes(b, None),
+            lambda: pb.RotatingBloomFilter.frombytes(b, 5),
+            lambda: pb.CountMinSketch(10, 2, 0.9),
+            lambda: pb.HeavyHitters(5, 10, 2, 0.9),
+            lambda: pb.StreamThreshold(5, 10, 2, 0.9),
+            lambda: pb.CuckooFilter(100, 4),
+            lambda: pb.HyperLogLog(10, None),
+            lambda: pb.QuotientFilter(8, False),
+            lambda: pb.CountingQuotientFilter(8, False),
+        ]
+        for i, make in enumerate(cases):
+            with self.subTest(case=i):
+                self.assertRaises(TypeError, make)
+        self.assertEqual(pb.RotatingBloomFilter(10, 0.1, max_queue_size=5).max_queue_size, 5)
+
+
 class TestMissingFile(unittest.TestCase):
     def test_missing_filepath_raises(self):
         """a filepath that does not exist raises, even with sizing parameters (it built an empty object)"""
