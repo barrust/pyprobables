@@ -14,7 +14,7 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
 from probables.exceptions import QuotientFilterError  # noqa: E402
-from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
+from probables.hashes import fnv_1a, fnv_1a_32, hll_hash64  # noqa: E402
 from probables.quotientfilter.countingquotientfilter import (  # noqa: E402
     _decode_run,
     _encode_counter,
@@ -126,9 +126,9 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertEqual(len(cqf), 0)
 
     def test_cqf_shared_hash(self):
-        """two keys with the same 32-bit hash share a count, so removing one keeps the other"""
-        key_a, key_b = "kmbaudjantlo", "lfjbpyjhzflg"
-        self.assertEqual(fnv_1a_32(key_a), fnv_1a_32(key_b))
+        """two keys with the same 32-bit (mixed) hash share a count, so removing one keeps the other"""
+        key_a, key_b = "bkzrzimbgqet", "aippnscloepi"
+        self.assertEqual(hll_hash64(key_a) & 0xFFFFFFFF, hll_hash64(key_b) & 0xFFFFFFFF)
         cqf = CountingQuotientFilter(quotient=10)
         cqf.add(key_a)
         cqf.add(key_b)
@@ -178,7 +178,7 @@ class TestCountingQuotientFilter(unittest.TestCase):
         for i in range(100):
             key = str(i % 30)
             cqf.add(key)
-            expected[fnv_1a_32(key)] += 1
+            expected[hll_hash64(key) & 0xFFFFFFFF] += 1  # the default fnv_1a, mixed, lower 32 bits
         self.assertEqual(cqf.get_hashes(), sorted(expected.items()))
         self.assertEqual(dict(cqf.hashes()), dict(expected))
 
@@ -287,7 +287,7 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertEqual(len(first), 11)
         self.assertEqual(len(second), 7)  # unchanged
 
-        other_hash = CountingQuotientFilter(quotient=8, hash_function=fnv_1a)
+        other_hash = CountingQuotientFilter(quotient=8, hash_function=fnv_1a_32)
         self.assertRaises(QuotientFilterError, lambda: first.merge(other_hash))
 
         first.merge(first)  # merging a filter into itself doubles its counts
@@ -381,7 +381,7 @@ class TestCountingQuotientFilter(unittest.TestCase):
         """hashes wider than 32 bits use their lower 32 bits"""
         cqf = CountingQuotientFilter(quotient=8, hash_function=fnv_1a)
         cqf.add("test", 2)
-        self.assertEqual(cqf.check_alt(fnv_1a("test") & 0xFFFFFFFF), 2)
+        self.assertEqual(cqf.check_alt(hll_hash64("test") & 0xFFFFFFFF), 2)  # fnv_1a, mixed, lower 32 bits
         self.assertEqual(cqf.add_alt(0x1234_5678 + (1 << 40)), 1)
         self.assertEqual(cqf.check_alt(0x1234_5678), 1)
 

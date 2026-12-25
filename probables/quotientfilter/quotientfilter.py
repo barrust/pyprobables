@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from typing import TextIO
 
 from probables.exceptions import QuotientFilterError
-from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
+from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.utilities import Bitarray
 
 _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of the hash
@@ -45,8 +45,9 @@ class QuotientFilter:
     Args:
         quotient (int): The size of the quotient to use
         auto_expand (bool): Automatically expand or not
-        hash_function (function): Hashing strategy function to use `hf(key, number)`;
-            only the lower 32 bits of the hash are used
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
+            its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
+            `get_hashes()` returns and the `*_alt` methods take. The default is the 64 bit `fnv_1a`
     Returns:
         QuotientFilter: The initialized filter
     Raises:
@@ -87,7 +88,7 @@ class QuotientFilter:
         self.__mod_size: int = self._size - 1
         self._elements_added: int = 0
         self._auto_resize: bool = auto_expand
-        self._hash_func: SimpleHashT = fnv_1a_32 if hash_function is None else hash_function  # type: ignore
+        self._hash_func: SimpleHashT = fnv_1a if hash_function is None else hash_function  # type: ignore
         self._max_load_factor: float = 0.85
 
         # ensure we use the smallest type possible to reduce memory wastage
@@ -168,7 +169,7 @@ class QuotientFilter:
             key (str|bytes): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash = self._hash_func(key, 0)
+        _hash = _fmix64(self._hash_func(key, 0))
         self.add_alt(_hash)
 
     def add_alt(self, _hash: int) -> None:
@@ -195,7 +196,7 @@ class QuotientFilter:
         Args:
             key (str|bytes): The element to remove
         """
-        _hash = self._hash_func(key, 0)
+        _hash = _fmix64(self._hash_func(key, 0))
         self.remove_alt(_hash)
 
     def remove_alt(self, _hash: int) -> None:
@@ -216,7 +217,7 @@ class QuotientFilter:
             key (str|bytes): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash = self._hash_func(key, 0)
+        _hash = _fmix64(self._hash_func(key, 0))
         return self.check_alt(_hash)
 
     def check_alt(self, _hash: int) -> bool:

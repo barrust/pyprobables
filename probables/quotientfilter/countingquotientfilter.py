@@ -12,7 +12,7 @@ from array import array
 from collections.abc import Iterator
 
 from probables.exceptions import QuotientFilterError
-from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
+from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.quotientfilter.quotientfilter import _check_quotient, _remainder_storage
 from probables.utilities import Bitarray
 
@@ -145,8 +145,9 @@ class CountingQuotientFilter:
     Args:
         quotient (int): The size of the quotient to use, from 3 to 30
         auto_expand (bool): Automatically expand or not
-        hash_function (function): Hashing strategy function to use `hf(key, number)`;
-            only the lower 32 bits of the hash are used
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
+            its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
+            `get_hashes()` returns and the `*_alt` methods take. The default is the 64 bit `fnv_1a`
     Returns:
         CountingQuotientFilter: The initialized filter
     Raises:
@@ -189,7 +190,7 @@ class CountingQuotientFilter:
         self._unique_elements: int = 0
         self._slots_used: int = 0
         self._auto_resize: bool = auto_expand
-        self._hash_func: SimpleHashT = fnv_1a_32 if hash_function is None else hash_function  # type: ignore
+        self._hash_func: SimpleHashT = fnv_1a if hash_function is None else hash_function  # type: ignore
 
         self._bits_per_elm, self._int_type_code = _remainder_storage(self._r)
 
@@ -282,7 +283,7 @@ class CountingQuotientFilter:
         Raises:
             QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
                 available in which to insert"""
-        return self.add_alt(self._hash_func(key, 0), num_els)
+        return self.add_alt(_fmix64(self._hash_func(key, 0)), num_els)
 
     def add_alt(self, _hash: int, num_els: int = 1) -> int:
         """Add the pre-hashed value to the counting quotient filter
@@ -305,7 +306,7 @@ class CountingQuotientFilter:
             key (str|bytes): The element to check
         Returns:
             int: The count of the element; 0 if it was definitely not added"""
-        return self.check_alt(self._hash_func(key, 0))
+        return self.check_alt(_fmix64(self._hash_func(key, 0)))
 
     def check_alt(self, _hash: int) -> int:
         """Check how many times the pre-hashed value was likely added
@@ -336,7 +337,7 @@ class CountingQuotientFilter:
             num_els (int): The number of times to remove it; removing more than its count removes it
         Returns:
             int: The count of the element after removing it"""
-        return self.remove_alt(self._hash_func(key, 0), num_els)
+        return self.remove_alt(_fmix64(self._hash_func(key, 0)), num_els)
 
     def remove_alt(self, _hash: int, num_els: int = 1) -> int:
         """Remove the pre-hashed value from the counting quotient filter
