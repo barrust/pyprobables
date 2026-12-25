@@ -121,6 +121,21 @@ class TestCuckooRegression(unittest.TestCase):
         self.assertEqual(0, sum(not cko.check(key) for key in keys[1000:]))
 
 
+class TestCuckooLen(unittest.TestCase):
+    def test_len(self):
+        """len() is the number of elements added, and an empty filter is falsy, like the quotient filters"""
+        for cls in (CuckooFilter, CountingCuckooFilter):
+            cko = cls(capacity=100)
+            self.assertEqual(len(cko), 0)
+            self.assertFalse(cko)
+            cko.add("a")
+            cko.add("b")
+            cko.add("a")
+            self.assertTrue(cko)
+            self.assertEqual(len(cko), cko.elements_added)
+        self.assertEqual(len(cko), 3)  # the counting filter counts repeats
+
+
 class TestCuckooHashContract(unittest.TestCase):
     def test_hash_called_with_seed(self):
         """the cuckoo filters call hf(key, 0) like the quotient filters and HyperLogLog (they called hf(key))"""

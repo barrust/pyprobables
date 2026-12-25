@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* `CuckooFilter` and `CountingCuckooFilter` support `len()` (the number of elements added, with repeats for the counting filter), so an empty filter is falsy, like the quotient filters and HyperLogLog
 * `CountingCuckooFilter.remove()` returns the count after removing (0 if absent) instead of `True`/`False`, and `add()` returns the new count, like `CountingBloomFilter` and `CountingQuotientFilter`; `if ccf.remove(key):` is now false when the last copy is removed
 * Negative `num_els`: `HeavyHitters.add` raises `NotSupportedError` (lowering a count is a removal, which it does not support) and `CountingBloomFilter.add`/`remove` raise `ValueError` (add acted as a remove, and remove as an add). A plain Count-Min Sketch still accepts negative counts, and `StreamThreshold` now stops tracking a key that a negative count drops below the threshold
 * Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, and raises `ValueError` for anything else; other values silently became `'min'`, hiding typos. `HeavyHitters` and `StreamThreshold` raise `NotSupportedError` when it is changed, since their tracked counts were computed with the old query

@@ -190,6 +190,10 @@ class CuckooFilter:
         """setup the `in` keyword"""
         return bool(self.check(key))
 
+    def __len__(self) -> int:
+        """int: the number of elements added (with repeats, for a counting filter)"""
+        return self.elements_added
+
     def __str__(self):
         """setup what it will print"""
         return (
