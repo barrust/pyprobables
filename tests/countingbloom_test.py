@@ -627,6 +627,18 @@ class TestCountingBloomFilterReviewFixes(unittest.TestCase):
 
 
 class TestCountingBloomFilterLoadValidation(unittest.TestCase):
+    def test_cbf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyCounting(CountingBloomFilter):
+            pass
+
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test", 3)
+        blm2 = MyCounting.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyCounting)
+        self.assertEqual(blm2.check("this is a test"), 3)
+
     def test_cbf_frombytes_wrong_size(self):
         """truncated data, or a plain Bloom Filter's export, raises InitializationError"""
         from probables import BloomFilter

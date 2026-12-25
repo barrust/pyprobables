@@ -91,7 +91,7 @@ class CountingBloomFilter(BloomFilter):
         offset = cls._FOOTER_STRUCT.size
         est_els, els_added, fpr, n_hashes, n_bits = cls._parse_footer(cls._FOOTER_STRUCT, bytes(b[-1 * offset :]))
         # the smallest filter, so the array it allocates costs nothing to replace
-        blm = CountingBloomFilter(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
+        blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
         blm._check_data_size(len(b), offset)
         blm._els_added = els_added
