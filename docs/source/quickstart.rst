@@ -249,7 +249,7 @@ to determine the parameters.
 
     >>> cko = CuckooFilter.init_error_rate(0.00001)
     >>> cko.export('war_and_peace.cko')
-    >>> ckf = CuckooFilter.load_error_rate(0.00001)
+    >>> ckf = CuckooFilter.load_error_rate(0.00001, 'war_and_peace.cko')
 
 Other Cuckoo Filters
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -444,7 +444,7 @@ To use a pre-defined alternative hashing strategy:
     >>> from probables import (BloomFilter)
     >>> from probables.hashes import (default_sha256, default_md5)
     >>> blm = BloomFilter(est_elements=1000, false_positive_rate=0.05,
-                          hash_function=default_sha256)
+    ...                   hash_function=default_sha256)
     >>> blm.add('google.com')
     >>> blm.check('facebook.com')  # should return False
     >>> blm.check('google.com')  # should return True
