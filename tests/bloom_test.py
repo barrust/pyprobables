@@ -392,13 +392,22 @@ class TestBloomFilter(unittest.TestCase):
         self.assertEqual("this is a test" in blm2, True)
         self.assertEqual("this is not a test" in blm2, False)
 
+    def test_bf_full_union_exports(self):
+        """the union of full filters can be exported (elements_added was -1, which the footer cannot hold)"""
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.5)
+        for i in range(200):
+            blm.add(str(i))
+        union = blm.union(blm)
+        self.assertEqual(union.elements_added, UINT64_T_MAX)
+        self.assertEqual(BloomFilter.frombytes(bytes(union)).elements_added, UINT64_T_MAX)
+
     def test_bf_all_bits_set(self):
         """test inserting too many elements so that the all bits are set"""
         blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
         for i in range(100):
             blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+        # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+        self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
 
     def test_bf_load_invalid_file(self):
         """test importing a bloom filter from an invalid filepath"""
@@ -1030,8 +1039,8 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
             for i in range(100):
                 blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+        # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+        self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
 
 
 class TestBloomFilterReviewFixes(unittest.TestCase):

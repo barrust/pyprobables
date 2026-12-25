@@ -3,6 +3,7 @@
 ### Version 0.8.0 (unreleased)
 
 ***Breaking Changes***
+* `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set, as the C library does; the -1 also went into `elements_added` of a union or intersection, which then failed to export
 * Only the sizing arguments are positional; every other constructor and `frombytes` argument must be passed by name (e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`, `CountMinSketch(width, depth, *, ...)`, `QuotientFilter(quotient, *, ...)`). Arguments in the wrong position were silently bound to the wrong parameter, e.g. `RotatingBloomFilter(10, 0.1, "/path")` set `max_queue_size`. `RotatingBloomFilter.frombytes` gets a `max_queue_size` default of 10, and `BloomFilterOnDisk` loses its `hex_string` parameter, which only raised `NotSupportedError`
 * Bloom filter `est_elements` must be an integer (NumPy integers work; floats and `bool` raise `InitializationError`); a float built a filter whose export then failed. `ExpandingBloomFilter` and `RotatingBloomFilter` require both `est_elements` and `false_positive_rate` unless loading a file (`est_elements` defaulted to 100)
 * `BloomFilterOnDisk` loads a non-empty file at `filepath` instead of overwriting it with a new filter when `est_elements` and `false_positive_rate` are given, so reopening a filter the same way it was created keeps its data
