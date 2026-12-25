@@ -332,7 +332,7 @@ class BloomFilter:
             BloomFilter: A Bloom Filter object
         """
         # the smallest filter, so the array it allocates costs nothing to replace when loading
-        blm = BloomFilter(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
+        blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load(b, hash_function=blm.hash_function)
         return blm
 

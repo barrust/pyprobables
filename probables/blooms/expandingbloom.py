@@ -82,7 +82,7 @@ class ExpandingBloomFilter:
             ExpandingBloomFilter: A Bloom Filter object
         """
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
-        blm = ExpandingBloomFilter(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
+        blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load_bytes(b)
         return blm
 

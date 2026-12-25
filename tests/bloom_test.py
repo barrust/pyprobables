@@ -358,6 +358,18 @@ class TestBloomFilter(unittest.TestCase):
         md5_out = hashlib.md5(b).hexdigest()
         self.assertEqual(md5_out, md5_val)
 
+    def test_bf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyBloom(BloomFilter):
+            pass
+
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        blm2 = MyBloom.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyBloom)
+        self.assertTrue(blm2.check("this is a test"))
+
     def test_bf_frombytes(self):
         """test loading BloomFilter from bytes"""
         blm = BloomFilter(est_elements=10, false_positive_rate=0.05)

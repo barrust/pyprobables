@@ -156,6 +156,20 @@ class TestExpandingBloomFilter(unittest.TestCase):
                 self.assertEqual(f"{i}" in blm2, False)
 
 
+class TestExpandingBloomFilterSubclass(unittest.TestCase):
+    def test_ebf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyExpanding(ExpandingBloomFilter):
+            pass
+
+        blm = ExpandingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        blm2 = MyExpanding.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyExpanding)
+        self.assertTrue(blm2.check("this is a test"))
+
+
 class TestRotatingBloomFilter(unittest.TestCase):
     """Test RotatingBloomFilter"""
 
