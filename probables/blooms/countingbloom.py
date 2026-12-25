@@ -235,7 +235,7 @@ class CountingBloomFilter(BloomFilter):
 
         for i in range(self.bloom_length):
             res.bloom[i] = min(self._bloom[i], second._bloom[i])
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def jaccard_index(self, second: "CountingBloomFilter") -> float:  # type: ignore
@@ -295,7 +295,7 @@ class CountingBloomFilter(BloomFilter):
         for i in range(self.bloom_length):
             tmp = self._bloom[i] + second._bloom[i]
             res._bloom[i] = min(tmp, UINT32_T_MAX)
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def _cnt_number_bits_set(self) -> int:

@@ -1130,6 +1130,19 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
             on_disk.close()
 
 
+class TestElementsAddedSetter(unittest.TestCase):
+    def test_elements_added_setter_is_guarded(self):
+        """setting elements_added still works, but values the export cannot store raise (they broke export)"""
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.elements_added = 5
+        self.assertEqual(blm.elements_added, 5)
+        for bad in (-5, UINT64_T_MAX + 1, 1.5, "3", True, None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                blm.elements_added = bad  # type: ignore[assignment]
+        self.assertEqual(blm.elements_added, 5)
+        self.assertEqual(BloomFilter.frombytes(bytes(blm)).elements_added, 5)
+
+
 class TestBloomFilterOnDiskExport(unittest.TestCase):
     def test_bfod_export_file_object(self):
         """export writes to an open file, like the other filters (it raised TypeError)"""
