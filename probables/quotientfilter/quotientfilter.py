@@ -172,22 +172,22 @@ class QuotientFilter:
         _hash = _fmix64(self._hash_func(key, 0))
         self.add_alt(_hash)
 
-    def add_alt(self, _hash: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value to the quotient filter
 
         Args:
-            _hash (int): The element to add
+            hash_value (int): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         if self._contained_at_loc(key_quotient, key_remainder) != -1:
             return
         if self._auto_resize and self.load_factor >= self._max_load_factor:
             self.resize()
-            key_quotient = _hash >> self._r
-            key_remainder = _hash & ((1 << self._r) - 1)
+            key_quotient = hash_value >> self._r
+            key_remainder = hash_value & ((1 << self._r) - 1)
         self._add(key_quotient, key_remainder)
 
     def remove(self, key: KeyT) -> None:
@@ -199,15 +199,15 @@ class QuotientFilter:
         _hash = _fmix64(self._hash_func(key, 0))
         self.remove_alt(_hash)
 
-    def remove_alt(self, _hash: int) -> None:
+    def remove_alt(self, hash_value: int) -> None:
         """Remove the pre-hashed value from the quotient filter
 
         Args:
-            _hash (int): The element to remove
+            hash_value (int): The element to remove
         """
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         self._remove_element(key_quotient, key_remainder)
 
     def check(self, key: KeyT) -> bool:
@@ -220,16 +220,16 @@ class QuotientFilter:
         _hash = _fmix64(self._hash_func(key, 0))
         return self.check_alt(_hash)
 
-    def check_alt(self, _hash: int) -> bool:
+    def check_alt(self, hash_value: int) -> bool:
         """Check to see if the pre-calculated hash is likely in the quotient filter
 
         Args:
-            _hash (int): The element to check
+            hash_value (int): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         return self._contained_at_loc(key_quotient, key_remainder) != -1
 
     def hashes(self) -> Iterator[int]:

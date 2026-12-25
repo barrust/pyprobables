@@ -211,12 +211,12 @@ class HyperLogLogPlusPlus(HyperLogLog):
         else:
             super().add(key)
 
-    def add_alt(self, value: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add pre-hashed element. Automatically promotes sparse to dense if needed."""
         if self._is_sparse:
-            self._add_alt_sparse(value)
+            self._add_alt_sparse(hash_value)
         else:
-            super().add_alt(value)
+            super().add_alt(hash_value)
 
     def _add_sparse(self, key: KeyT) -> None:
         """Add element to sparse representation"""

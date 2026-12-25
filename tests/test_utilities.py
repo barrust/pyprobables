@@ -54,6 +54,24 @@ class TestKeywordOnlyArguments(unittest.TestCase):
         self.assertEqual(pb.RotatingBloomFilter(10, 0.1, max_queue_size=5).max_queue_size, 5)
 
 
+class TestHashValueParameter(unittest.TestCase):
+    def test_alt_methods_take_hash_value(self):
+        """the pre-hashed value is `hash_value` everywhere (it was `_hash`, or `value` in HyperLogLogPlusPlus)"""
+        from probables import CountingQuotientFilter, HyperLogLog, HyperLogLogPlusPlus, QuotientFilter
+
+        for sketch in (HyperLogLog(), HyperLogLogPlusPlus()):
+            sketch.add_alt(hash_value=12345)
+            self.assertEqual(len(sketch), 1)
+        qf = QuotientFilter(quotient=8)
+        qf.add_alt(hash_value=12345)
+        self.assertTrue(qf.check_alt(hash_value=12345))
+        qf.remove_alt(hash_value=12345)
+        cqf = CountingQuotientFilter(quotient=8)
+        self.assertEqual(cqf.add_alt(hash_value=12345, num_els=2), 2)
+        self.assertEqual(cqf.check_alt(hash_value=12345), 2)
+        self.assertEqual(cqf.remove_alt(hash_value=12345), 1)
+
+
 class TestMissingFile(unittest.TestCase):
     def test_missing_filepath_raises(self):
         """a filepath that does not exist raises, even with sizing parameters (it built an empty object)"""
