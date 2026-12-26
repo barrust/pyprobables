@@ -1,12 +1,31 @@
 """utility functions"""
 
 import functools
+import os
 import re
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import md5
 from pathlib import Path
+from types import SimpleNamespace
 
 from probables.constants import UINT64_T_MAX
 from probables.hashes import KeyT
+
+
+@contextmanager
+def NamedTemporaryFile(  # noqa: N802
+    dir: str | None = None, suffix: str | None = None, delete: bool = True
+) -> Iterator[SimpleNamespace]:
+    """Like tempfile.NamedTemporaryFile, but the file is already closed; Windows cannot open it by name otherwise"""
+    file_descriptor, name = tempfile.mkstemp(dir=dir, suffix=suffix)
+    os.close(file_descriptor)
+    try:
+        yield SimpleNamespace(name=name)
+    finally:
+        if delete:
+            os.remove(name)
 
 
 def calc_file_md5(filename: str | Path) -> str:
