@@ -7,8 +7,6 @@ import random
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from typing import TextIO, cast
 
 from probables.exceptions import QuotientFilterError
 
@@ -17,7 +15,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
 from probables.hashes import fnv_1a  # noqa: E402
-from tests.utilities import fail_after  # noqa: E402
+from tests.utilities import NamedTemporaryFile, fail_after  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -618,11 +616,11 @@ class TestQuotientFilter(unittest.TestCase):
     def test_quotient_filter_print_empty(self):
         """Test printing the data of a quotient filter in a manner to be read through"""
         qf = QuotientFilter(quotient=7)
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES, mode="wt") as fobj:
-            qf.print(file=cast(TextIO, fobj))
-            fobj.flush()
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES) as tmp:
+            with open(tmp.name, "w") as fobj:
+                qf.print(file=fobj)
 
-            with open(fobj.name) as fobj:
+            with open(tmp.name) as fobj:
                 data = fobj.readlines()
         data = [x.strip() for x in data]
         self.assertEqual(data[0], "idx\t--\tO-C-S\tStatus")
@@ -636,11 +634,11 @@ class TestQuotientFilter(unittest.TestCase):
         for a in alpha:
             qf.add(a)
 
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES, mode="wt") as fobj:
-            qf.print(file=cast(TextIO, fobj))
-            fobj.flush()
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES) as tmp:
+            with open(tmp.name, "w") as fobj:
+                qf.print(file=fobj)
 
-            with open(fobj.name) as fobj:
+            with open(tmp.name) as fobj:
                 data = fobj.readlines()
         data = [x.strip() for x in data]
         self.assertEqual(data[0], "idx\t--\tO-C-S\tStatus")
