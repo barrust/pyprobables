@@ -6,7 +6,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from unittest import mock
 
 this_dir = Path(__file__).parent
@@ -22,7 +21,7 @@ from probables.utilities import (  # noqa: E402
     is_valid_file,
     resolve_path,
 )
-from tests.utilities import _version_tuple, different_hash, fail_after  # noqa: E402
+from tests.utilities import NamedTemporaryFile, _version_tuple, different_hash, fail_after  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -199,7 +198,7 @@ class TestProbablesUtilities(unittest.TestCase):
             for i in range(34):
                 ba.set_bit(i * 3)
             ba.export(tmp.name)
-            nba = Bitarray.from_bytes(tmp.read())
+            nba = Bitarray.from_bytes(Path(tmp.name).read_bytes())
             self.assertEqual(nba.as_string(), ba.as_string())
             for i in range(100):
                 self.assertEqual(ba[i], nba[i])

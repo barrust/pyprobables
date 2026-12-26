@@ -6,7 +6,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 from unittest import mock
 
 this_dir = Path(__file__).parent
@@ -17,7 +17,7 @@ from probables import BloomFilter, BloomFilterOnDisk, CountingBloomFilter, Expan
 from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError  # noqa: E402
 from probables.hashes import hash_with_depth_int  # noqa: E402
-from tests.utilities import calc_file_md5, different_hash  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -827,6 +827,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             b = bytes(blm)
             md5_out = hashlib.md5(b).hexdigest()
             self.assertEqual(md5_out, md5_val)
+            blm.close()
 
     def test_bfod_frombytes(self):
         """test loading an on disk BloomFilter from bytes (raises exception)"""
@@ -834,6 +835,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
             blm.add("this is a test")
             bytes_out = bytes(blm)
+            blm.close()
         self.assertRaises(NotSupportedError, lambda: BloomFilterOnDisk.frombytes(bytes_out))
 
     def test_bfod_frombytes_msg(self):
@@ -842,6 +844,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
             blm.add("this is a test")
             bytes_out = bytes(blm)
+            blm.close()
         try:
             BloomFilterOnDisk.frombytes(bytes_out)
         except NotSupportedError as ex:
@@ -860,6 +863,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 blm.add(tmp)
             hex_out = blm.export_hex()
             self.assertEqual(hex_out, hex_val)
+            blm.close()
 
     def test_bfod_load_hex(self):
         """test that page error is thrown correctly"""
@@ -896,6 +900,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 # now load the file, parse it and do some tests!
                 with open(fobj.name) as fobj:
                     data = fobj.readlines()
+            blm.close()
 
         data = [x.strip() for x in data]
 
@@ -927,6 +932,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertEqual(blm.elements_added, 0)
             for idx in range(blm.bloom_length):
                 self.assertEqual(blm._get_element(idx), 0)
+            blm.close()
 
     def test_bfod_union_diff(self):
         """make sure checking for different bloom filters on disk works union"""
@@ -936,6 +942,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.union(blm2))
+            blm.close()
 
     def test_bfod_intersection_diff(self):
         """make sure checking for different bloom filters on disk works intersection"""
@@ -945,6 +952,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.intersection(blm2))
+            blm.close()
 
     def test_bfod_jaccard_diff(self):
         """make sure checking for different bloom filters on disk works jaccard"""
@@ -954,6 +962,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.jaccard_index(blm2))
+            blm.close()
 
     def test_bfod_jaccard_invalid(self):
         """use an invalid type in a jaccard index cbf"""
@@ -961,6 +970,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
+            blm.close()
 
     def test_bfod_jaccard_invalid_msg(self):
         """check invalid type in a jaccard index message cbf"""
@@ -974,6 +984,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 self.assertEqual(str(ex), msg)
             else:
                 self.assertEqual(True, False)
+            blm.close()
 
     def test_bfod_union_invalid(self):
         """use an invalid type in a union cbf"""
@@ -981,6 +992,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
+            blm.close()
 
     def test_bfod_union_invalid_msg(self):
         """check invalid type in a union message cbf"""
@@ -994,6 +1006,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 self.assertEqual(str(ex), msg)
             else:
                 self.assertEqual(True, False)
+            blm.close()
 
     def test_bfod_intersection_invalid(self):
         """use an invalid type in a intersection cbf"""
@@ -1001,6 +1014,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
+            blm.close()
 
     def test_cbf_intersec_invalid_msg(self):
         """check invalid type in a intersection message cbf"""
@@ -1012,6 +1026,7 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 blm.intersection(1)  # type: ignore
             except TypeError as ex:
                 self.assertEqual(str(ex), msg)
+            blm.close()
 
     def test_bfod_all_bits_set(self):
         """test inserting too many elements so that the all bits are set"""
@@ -1019,8 +1034,9 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
             for i in range(100):
                 blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+            # NOTE: this causes an exception when all bits are set
+            self.assertEqual(-1, blm.estimate_elements())
+            blm.close()
 
 
 class TestBloomFilterReviewFixes(unittest.TestCase):
@@ -1199,15 +1215,13 @@ class TestBloomFilterLoadValidation(unittest.TestCase):
     def test_bf_load_file_truncated(self):
         """a truncated file raises InitializationError"""
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            fobj.write(self._data()[5:])
-            fobj.flush()
+            Path(fobj.name).write_bytes(self._data()[5:])
             self.assertRaises(InitializationError, BloomFilter, filepath=fobj.name)
 
     def test_bfod_load_file_truncated(self):
         """a truncated file opened on disk raises InitializationError"""
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            fobj.write(self._data()[5:])
-            fobj.flush()
+            Path(fobj.name).write_bytes(self._data()[5:])
             self.assertRaises(InitializationError, BloomFilterOnDisk, fobj.name)
 
 
