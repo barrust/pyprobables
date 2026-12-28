@@ -177,7 +177,7 @@ class CountingQuotientFilter:
         "_auto_resize",
     )
 
-    def __init__(self, quotient: int = 20, auto_expand: bool = True, hash_function: SimpleHashT | None = None):
+    def __init__(self, quotient: int = 20, *, auto_expand: bool = True, hash_function: SimpleHashT | None = None):
         quotient = _check_quotient(quotient, _MAX_QUOTIENT)
         self._max_load_factor: float = 0.85
         self.__set_params(quotient, auto_expand, hash_function)

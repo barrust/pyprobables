@@ -80,6 +80,7 @@ class CuckooFilter:
     def __init__(
         self,
         capacity: int = 10000,
+        *,
         bucket_size: int = 4,
         max_swaps: int = 500,
         expansion_rate: int = 2,
@@ -114,6 +115,7 @@ class CuckooFilter:
         cls,
         error_rate: float,
         capacity: int = 10000,
+        *,
         bucket_size: int = 4,
         max_swaps: int = 500,
         expansion_rate: int = 2,
@@ -150,7 +152,7 @@ class CuckooFilter:
         return cku
 
     @classmethod
-    def load_error_rate(cls, error_rate: float, filepath: str | Path, hash_function: SimpleHashT | None = None):
+    def load_error_rate(cls, error_rate: float, filepath: str | Path, *, hash_function: SimpleHashT | None = None):
         """Initialize a previously exported Cuckoo Filter based on error rate
 
         Args:
@@ -166,7 +168,7 @@ class CuckooFilter:
         return cku
 
     @classmethod
-    def frombytes(cls, b: BytesLike, error_rate: float | None = None, hash_function: SimpleHashT | None = None):
+    def frombytes(cls, b: BytesLike, *, error_rate: float | None = None, hash_function: SimpleHashT | None = None):
         """
         Args:
             b (BytesLike): The bytes to load as a Cuckoo Filter

@@ -76,7 +76,7 @@ class QuotientFilter:
     )
 
     def __init__(
-        self, quotient: int = 20, auto_expand: bool = True, hash_function: SimpleHashT | None = None
+        self, quotient: int = 20, *, auto_expand: bool = True, hash_function: SimpleHashT | None = None
     ):  # needs to be parameterized
         quotient = _check_quotient(quotient)
         self.__set_params(quotient, auto_expand, hash_function)

@@ -46,6 +46,7 @@ class HyperLogLog:
     def __init__(
         self,
         precision: int = 14,
+        *,
         filepath: str | Path | None = None,
         hash_function: SimpleHashT | None = None,
     ) -> None:
@@ -94,7 +95,7 @@ class HyperLogLog:
         return self.cardinality()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: SimpleHashT | None = None) -> "HyperLogLog":
+    def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLog":
         """Create a HyperLogLog from bytes"""
         # the smallest precision, so the registers it allocates (16 bytes) cost nothing to replace
         hll = cls(precision=4, hash_function=hash_function)

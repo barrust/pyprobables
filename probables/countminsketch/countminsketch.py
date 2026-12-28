@@ -59,6 +59,7 @@ class CountMinSketch:
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
@@ -73,7 +74,9 @@ class CountMinSketch:
         self.__elements_added = 0
         self.__query_method = self.__min_query
 
-        if filepath is not None and is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
             filepath = resolve_path(filepath)
             self.__load(filepath)
         else:
@@ -146,7 +149,7 @@ class CountMinSketch:
             return f.getvalue()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "CountMinSketch":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "CountMinSketch":
         """
         Args:
             b (BytesLike): The bytes to load as a Count-Min Sketch
@@ -482,12 +485,15 @@ class CountMeanSketch(CountMinSketch):
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.query_type = "mean"
 
 
@@ -520,12 +526,15 @@ class CountMeanMinSketch(CountMinSketch):
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.query_type = "mean-min"
 
 
@@ -566,6 +575,7 @@ class HeavyHitters(CountMinSketch):
         num_hitters: int = 100,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
@@ -574,7 +584,9 @@ class HeavyHitters(CountMinSketch):
         if isinstance(num_hitters, bool) or not isinstance(num_hitters, int) or num_hitters < 1:
             msg = "HeavyHitters: num_hitters must be an integer greater than 0"
             raise InitializationError(msg)
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.__top_x = {}  # type: ignore
         self.__top_x_size = 0
         self.__num_hitters = num_hitters
@@ -582,7 +594,7 @@ class HeavyHitters(CountMinSketch):
 
     @classmethod
     def frombytes(  # type: ignore
-        cls, b: BytesLike, num_hitters: int = 100, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, num_hitters: int = 100, hash_function: HashFuncT | None = None
     ) -> "HeavyHitters":
         """
         Args:
@@ -739,18 +751,21 @@ class StreamThreshold(CountMinSketch):
         threshold: int = 100,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
 
     @classmethod
     def frombytes(  # type: ignore
-        cls, b: BytesLike, threshold: int = 100, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, threshold: int = 100, hash_function: HashFuncT | None = None
     ) -> "StreamThreshold":
         """
         Args:
