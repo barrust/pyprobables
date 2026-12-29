@@ -10,7 +10,7 @@ PyProbables
 .. image:: https://github.com/barrust/pyprobables/workflows/Python%20package/badge.svg
     :target: https://github.com/barrust/pyprobables/actions?query=workflow%3A%22Python+package%22
     :alt: Build Status
-.. image:: https://codecov.io/gh/barrust/pyprobables/branch/master/graph/badge.svg?token=OdETiNgz9k
+.. image:: https://codecov.io/gh/barrust/pyprobables/branch/main/graph/badge.svg?token=OdETiNgz9k
     :target: https://codecov.io/gh/barrust/pyprobables
     :alt: Test Coverage
 .. image:: https://readthedocs.org/projects/pyprobables/badge/?version=latest
