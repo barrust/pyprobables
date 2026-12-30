@@ -385,16 +385,17 @@ class CountMinSketch:
     def __update(self, hashes: HashResultsT, num_els: int) -> int:
         """Add num_els (negative to remove) to each row's bin, saturating at the int32 limits
 
+        A saturated bin (its true value is unknown) never changes, as in `join` and the C version.
         Every new value is calculated and clamped before any is written, so a count that would
         pass a limit (num_els can be negative for either) cannot leave rows partly updated."""
         bins = self._bins_for(hashes)
         counts = self._bins
         vals = [counts[x] + num_els for x in bins]
-        if num_els >= 0:
-            if max(vals) > INT32_T_MAX:
-                vals = [min(val, INT32_T_MAX) for val in vals]
-        elif min(vals) < INT32_T_MIN:
-            vals = [max(val, INT32_T_MIN) for val in vals]
+        # only a bin already at a limit, or one that reaches it, needs the slower per-bin update
+        low = INT32_T_MIN + max(num_els, 0)
+        high = INT32_T_MAX + min(num_els, 0)
+        if min(vals) <= low or max(vals) >= high:
+            vals = [self.__saturating_add(counts[x], num_els) for x in bins]
         for idx, val in zip(bins, vals, strict=True):
             counts[idx] = val
 
@@ -405,6 +406,13 @@ class CountMinSketch:
             elements_added = INT64_T_MIN
         self.__elements_added = elements_added
         return self.__query_method(vals)
+
+    @staticmethod
+    def __saturating_add(count: int, num_els: int) -> int:
+        """int: `count + num_els` kept within the int32 limits; a count already at a limit stays there"""
+        if count in (INT32_T_MIN, INT32_T_MAX):
+            return count
+        return max(INT32_T_MIN, min(count + num_els, INT32_T_MAX))
 
     def __load(self, file: Path | str | IOBase | mmap):
         """load the count-min sketch from file"""

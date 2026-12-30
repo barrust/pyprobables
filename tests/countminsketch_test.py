@@ -1008,6 +1008,35 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(INT32_T_MIN, sketch.check("a"))
         self.assertEqual(INT32_T_MAX, sketch.check("b"))
 
+    def test_saturated_count_stays_saturated(self):
+        """a count at a limit is unknown, so remove and add leave it there (it became a finite, wrong count)"""
+        sketch = CountMinSketch(width=1000, depth=5)
+        sketch.add("a", 2**31 + 10)  # clamped to INT32_T_MAX
+        self.assertEqual(INT32_T_MAX, sketch.remove("a", 2**31 - 1))  # was 0, but 11 are left
+        self.assertTrue("a" in sketch)
+
+        sketch.remove("b", 2**31 + 10)  # clamped to INT32_T_MIN
+        self.assertEqual(INT32_T_MIN, sketch.add("b", 2**31))  # was 0
+        self.assertEqual(INT32_T_MIN, sketch.check("b"))
+
+    def test_saturated_row_does_not_stop_other_rows(self):
+        """only the saturated rows keep their count; the other rows still change"""
+        for limit, change, others in ((INT32_T_MAX, -2, 3), (INT32_T_MIN, 2, 7)):
+            sketch = CountMinSketch(width=10, depth=3)
+            sketch.add("a", 5)
+            hashes = sketch.hashes("a")
+            sketch._bins[hashes[0] % sketch.width] = limit
+            sketch.add("a", change)
+            rows = [sketch._bins[(h % sketch.width) + i * sketch.width] for i, h in enumerate(hashes)]
+            self.assertEqual([limit, others, others], rows)
+
+    def test_stream_threshold_keeps_saturated_element(self):
+        """an element whose count is saturated is still above the threshold after a remove"""
+        stream = StreamThreshold(threshold=5, width=1000, depth=5)
+        stream.add("a", 2**31 + 10)
+        stream.remove("a", 2**31 - 1)  # 11 are left
+        self.assertEqual({"a": INT32_T_MAX}, stream.meets_threshold)
+
     def test_add_clamps_each_row(self):
         """an add that clamps in one row still updates every other row"""
         sketch = CountMinSketch(width=10, depth=3)
