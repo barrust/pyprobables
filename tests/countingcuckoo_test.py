@@ -85,13 +85,20 @@ class TestCountingCuckooFilter(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 
         self.assertTrue(cko.check("this is a test"))
         self.assertFalse(cko.check("this is another test"))
         self.assertTrue(cko.check("this is yet another test"))
+
+    def test_c_cuckoo_filter_add_remove_return_counts(self):
+        """add and remove return the count, like the other counting structures (remove returned a bool)"""
+        cko = CountingCuckooFilter()
+        self.assertEqual([cko.add("a") for _ in range(2)], [1, 2])
+        self.assertEqual([cko.remove("a") for _ in range(3)], [1, 0, 0])
+        self.assertEqual(cko.remove("never added"), 0)
 
     def test_c_cuckoo_filter_rmv_miss(self):
         """test removing from the counting cuckoo filter when not present"""
@@ -219,24 +226,24 @@ class TestCountingCuckooFilter(unittest.TestCase):
     def test_c_cuckoo_filter_l_fact(self):
         """test the load factor of the counting cuckoo filter"""
         cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=10)
-        self.assertEqual(cko.load_factor(), 0.0)
+        self.assertEqual(cko.load_factor, 0.0)
         for i in range(50):
             cko.add(str(i))
-        self.assertEqual(cko.load_factor(), 0.25)
+        self.assertEqual(cko.load_factor, 0.25)
         for i in range(50):
             cko.add(str(i + 50))
 
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
         for i in range(100):
             cko.add(str(i))
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
     def test_c_cuckoo_filter_export(self):
         """test exporting a counting cuckoo filter"""
@@ -306,7 +313,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
             self.assertEqual(1000, ckf.capacity)
             self.assertEqual(2, ckf.bucket_size)
             self.assertEqual(500, ckf.max_swaps)
-            self.assertEqual(0.05, ckf.load_factor())
+            self.assertEqual(0.05, ckf.load_factor)
 
     def test_c_cuckoo_filter_expand_els(self):
         """test out the expansion of the counting cuckoo filter"""
@@ -443,7 +450,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
             self.assertEqual(21, ckf.fingerprint_size_bits)
             self.assertEqual(3, ckf.fingerprint_size)
             self.assertEqual(0.00001, ckf.error_rate)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_c_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""
@@ -486,7 +493,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 
