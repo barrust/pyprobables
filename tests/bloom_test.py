@@ -658,8 +658,10 @@ class TestBloomFilterOnDisk(unittest.TestCase):
 
     def test_bfod_init(self):
         """test the initalization of the on disk version"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blmd = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blmd,
+        ):
             self.assertEqual(blmd.false_positive_rate, 0.05000000074505806)
             self.assertEqual(blmd.estimated_elements, 10)
             self.assertEqual(blmd.number_hashes, 4)
@@ -667,45 +669,49 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertEqual(blmd.elements_added, 0)
             self.assertEqual(blmd.is_on_disk, True)
             self.assertEqual(blmd.bloom_length, 63 // 8 + 1)
-            blmd.close()
 
     def test_bfod_ea(self):
         """test on disk elements added is correct"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blmd = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blmd,
+        ):
             self.assertEqual(blmd.elements_added, 0)
             blmd.add("this is a test")
             self.assertEqual(blmd.elements_added, 1)
-            blmd.close()
 
     def test_bfod_ee(self):
         """test on disk estimate elements is correct on disk"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blmd = BloomFilterOnDisk(fobj.name, 20, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 20, 0.05) as blmd,
+        ):
             res1 = blmd.estimate_elements()
             blmd.add("this is a test")
             res2 = blmd.estimate_elements()
             self.assertNotEqual(res1, res2)
             self.assertEqual(res1, 0)
             self.assertEqual(res2, 1)
-            blmd.close()
 
     def test_bfod_check(self):
         """ensure the use of check works on disk bloom"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blm,
+        ):
             blm.add("this is a test")
             blm.add("this is another test")
             self.assertEqual(blm.check("this is a test"), True)
             self.assertEqual(blm.check("this is another test"), True)
             self.assertEqual(blm.check("this is yet another test"), False)
             self.assertEqual(blm.check("this is not another test"), False)
-            blm.close()
 
     def test_bfod_union(self):
         """test the union of two bloom filters on disk"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 20, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 20, 0.05) as blm,
+        ):
             blm.add("this is a test")
             blm.add("this is another test")
             blm2 = BloomFilter(20, 0.05)
@@ -718,12 +724,13 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertEqual(blm3.check("this is another test"), True)
             self.assertEqual(blm3.check("this is yet another test"), True)
             self.assertEqual(blm3.check("this is not another test"), False)
-            blm.close()
 
     def test_bfod_intersection(self):
         """test the intersection of two bloom filters on disk"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blm,
+        ):
             blm.add("this is a test")
             blm.add("this is another test")
             blm2 = BloomFilter(10, 0.05)
@@ -737,12 +744,13 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertEqual(blm3.check("this is another test"), True)
             self.assertEqual(blm3.check("this is yet another test"), False)
             self.assertEqual(blm3.check("this is not another test"), False)
-            blm.close()
 
     def test_bfod_jaccard(self):
         """test the on disk jaccard index of two bloom filters"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 20, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 20, 0.05) as blm,
+        ):
             blm.add("this is a test")
             blm.add("this is another test")
             blm2 = BloomFilter(20, 0.05)
@@ -752,7 +760,6 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             res = blm.jaccard_index(blm2)
             self.assertGreater(res, 0.33)
             self.assertLess(res, 0.50)
-            blm.close()
 
     def test_bfod_load_on_disk(self):
         """test loading a previously saved blm on disk"""
@@ -839,30 +846,33 @@ class TestBloomFilterOnDisk(unittest.TestCase):
     def test_bfod_bytes(self):
         """test exporting an on disk Bloom Filter to bytes"""
         md5_val = "8d27e30e1c5875b0edcf7413c7bdb221"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blm,
+        ):
             blm.add("this is a test")
             b = bytes(blm)
             md5_out = hashlib.md5(b).hexdigest()
             self.assertEqual(md5_out, md5_val)
-            blm.close()
 
     def test_bfod_frombytes(self):
         """test loading an on disk BloomFilter from bytes (raises exception)"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blm,
+        ):
             blm.add("this is a test")
             bytes_out = bytes(blm)
-            blm.close()
         self.assertRaises(NotSupportedError, lambda: BloomFilterOnDisk.frombytes(bytes_out))
 
     def test_bfod_frombytes_msg(self):
         """test loading an on disk BloomFilter from bytes (message)"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 10, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 10, 0.05) as blm,
+        ):
             blm.add("this is a test")
             bytes_out = bytes(blm)
-            blm.close()
         try:
             BloomFilterOnDisk.frombytes(bytes_out)
         except NotSupportedError as ex:
@@ -874,14 +884,15 @@ class TestBloomFilterOnDisk(unittest.TestCase):
     def test_bfod_export_hex(self):
         """test that page error is thrown correctly"""
         hex_val = "6da491461a6bba4d000000000000000a000000000000000a3d4ccccd"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             for i in range(0, 10):
                 tmp = f"this is a test {i}"
                 blm.add(tmp)
             hex_out = blm.export_hex()
             self.assertEqual(hex_out, hex_val)
-            blm.close()
 
     def test_bfod_load_hex(self):
         """test that page error is thrown correctly"""
@@ -907,8 +918,10 @@ class TestBloomFilterOnDisk(unittest.TestCase):
     def test_bfod_export_c_header(self):
         """test exporting a c header"""
         hex_val = "6da491461a6bba4d000000000000000a000000000000000a3d4ccccd"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             for i in range(0, 10):
                 tmp = f"this is a test {i}"
                 blm.add(tmp)
@@ -918,7 +931,6 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 # now load the file, parse it and do some tests!
                 with open(fobj.name) as fobj:
                     data = fobj.readlines()
-            blm.close()
 
         data = [x.strip() for x in data]
 
@@ -938,8 +950,10 @@ class TestBloomFilterOnDisk(unittest.TestCase):
 
     def test_bfod_clear(self):
         """test clearing out the bloom filter on disk"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(filepath=fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(filepath=fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             self.assertEqual(blm.elements_added, 0)
             for i in range(0, 10):
                 tmp = f"this is a test {i}"
@@ -950,51 +964,56 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertEqual(blm.elements_added, 0)
             for idx in range(blm.bloom_length):
                 self.assertEqual(blm._get_element(idx), 0)
-            blm.close()
 
     def test_bfod_union_diff(self):
         """make sure checking for different bloom filters on disk works union"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.union(blm2))
-            blm.close()
 
     def test_bfod_intersection_diff(self):
         """make sure checking for different bloom filters on disk works intersection"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.intersection(blm2))
-            blm.close()
 
     def test_bfod_jaccard_diff(self):
         """make sure checking for different bloom filters on disk works jaccard"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             blm2 = BloomFilter(est_elements=10, false_positive_rate=0.05, hash_function=different_hash)
 
             self.assertRaises(SimilarityError, lambda: blm.jaccard_index(blm2))
-            blm.close()
 
     def test_bfod_jaccard_invalid(self):
         """use an invalid type in a jaccard index cbf"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
-            blm.close()
 
     def test_bfod_jaccard_invalid_msg(self):
         """check invalid type in a jaccard index message cbf"""
         msg = "The parameter second must be of type BloomFilter or a BloomFilterOnDisk"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             try:
                 blm.jaccard_index(1)  # type: ignore
@@ -1002,21 +1021,23 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 self.assertEqual(str(ex), msg)
             else:
                 self.assertEqual(True, False)
-            blm.close()
 
     def test_bfod_union_invalid(self):
         """use an invalid type in a union cbf"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
-            blm.close()
 
     def test_bfod_union_invalid_msg(self):
         """check invalid type in a union message cbf"""
         msg = "The parameter second must be of type BloomFilter or a BloomFilterOnDisk"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             try:
                 blm.union(1)  # type: ignore
@@ -1024,37 +1045,39 @@ class TestBloomFilterOnDisk(unittest.TestCase):
                 self.assertEqual(str(ex), msg)
             else:
                 self.assertEqual(True, False)
-            blm.close()
 
     def test_bfod_intersection_invalid(self):
         """use an invalid type in a intersection cbf"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             self.assertRaises(TypeError, lambda: blm.jaccard_index(1))  # type: ignore
-            blm.close()
 
     def test_cbf_intersec_invalid_msg(self):
         """check invalid type in a intersection message cbf"""
         msg = "The parameter second must be of type BloomFilter or a BloomFilterOnDisk"
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             blm.add("this is a test")
             try:
                 blm.intersection(1)  # type: ignore
             except TypeError as ex:
                 self.assertEqual(str(ex), msg)
-            blm.close()
 
     def test_bfod_all_bits_set(self):
         """test inserting too many elements so that the all bits are set"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             for i in range(100):
                 blm.add(str(i))
             # NOTE: this causes an exception when all bits are set
             self.assertEqual(-1, blm.estimate_elements())
-            blm.close()
 
 
 class TestBloomFilterReviewFixes(unittest.TestCase):
@@ -1082,15 +1105,16 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
 
     def test_on_disk_footer_current_without_close(self):
         """each add updates the count in the file, without closing or exporting"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, 100, 0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 100, 0.05) as blm,
+        ):
             for i in range(7):
                 blm.add(str(i))
             self.assertEqual(7, self._footer_elements_added(fobj.name))
             blm.clear()
             self.assertEqual(0, self._footer_elements_added(fobj.name))
             self.assertEqual(0, blm._cnt_number_bits_set())
-            blm.close()
 
     def test_zero_false_positive_rate(self):
         """a false positive rate of 0, or too small for a 32-bit float, raises InitializationError"""
@@ -1118,8 +1142,10 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
 
     def test_on_disk_bit_operations(self):
         """an on disk Bloom Filter gives the same results as one in memory"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            on_disk = BloomFilterOnDisk(fobj.name, 500, 0.01)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, 500, 0.01) as on_disk,
+        ):
             in_memory, other = BloomFilter(500, 0.01), BloomFilter(500, 0.01)
             for i in range(300):
                 on_disk.add(str(i))
@@ -1129,7 +1155,6 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
             self.assertEqual(bytes(in_memory.union(other)), bytes(on_disk.union(other)))
             self.assertEqual(bytes(in_memory.intersection(other)), bytes(on_disk.intersection(other)))
             self.assertEqual(in_memory.jaccard_index(other), on_disk.jaccard_index(other))
-            on_disk.close()
 
     def test_clear_in_place(self):
         """clear() empties the same bit array"""
@@ -1154,14 +1179,15 @@ class TestBloomFilterReviewFixes(unittest.TestCase):
                 method(cbf)  # type: ignore
             self.assertEqual(str(ctx.exception), msg)
 
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            on_disk = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as on_disk,
+        ):
             on_disk.add("a")
             for method in (on_disk.union, on_disk.intersection, on_disk.jaccard_index):
                 with self.assertRaises(TypeError) as ctx:
                     method(cbf)  # type: ignore
                 self.assertEqual(str(ctx.exception), msg)
-            on_disk.close()
 
 
 class TestElementsAddedSetter(unittest.TestCase):
@@ -1194,10 +1220,11 @@ class TestBloomFilterOnDiskExport(unittest.TestCase):
 
     def test_bfod_export_none(self):
         """export(None) raises instead of silently doing nothing"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            blm = BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05)
+        with (
+            NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj,
+            BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm,
+        ):
             self.assertRaises(TypeError, blm.export, None)
-            blm.close()
 
 
 class TestBloomFilterLoadValidation(unittest.TestCase):
