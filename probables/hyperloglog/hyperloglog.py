@@ -141,12 +141,12 @@ class HyperLogLog:
             return self._hash_function(key, 0)
         return _fmix64(self._hash_function(key, 0))
 
-    def add_alt(self, _hash: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value into the HyperLogLog"""
-        _hash &= UINT64_T_MAX
-        register_idx = _hash >> (64 - self.precision)
+        hash_value &= UINT64_T_MAX
+        register_idx = hash_value >> (64 - self.precision)
         width = 64 - self.precision
-        remaining = _hash & ((1 << width) - 1)
+        remaining = hash_value & ((1 << width) - 1)
         rank = self._rank(remaining, width)
         if rank > self._registers[register_idx]:
             self._registers[register_idx] = rank
