@@ -619,6 +619,9 @@ class BloomFilterOnDisk(BloomFilter):
             1) Estimated elements and false positive rate
             2) From Hex String
             3) Only filepath provided
+    Note:
+        The filter keeps its file open: use it in a `with` statement, or call `close()`, to write it to disk
+        and release the file
     """
 
     __slots__ = ["_filepath", "__file_pointer"]
@@ -659,6 +662,14 @@ class BloomFilterOnDisk(BloomFilter):
 
     def __del__(self) -> None:
         """handle if user doesn't close the on disk Bloom Filter"""
+        self.close()
+
+    def __enter__(self) -> "BloomFilterOnDisk":
+        """Use the filter in a `with` statement; it is closed when the block ends"""
+        return self
+
+    def __exit__(self, *args, **kwargs) -> None:
+        """Close the filter (writing it to disk) when the `with` block ends, even after an exception"""
         self.close()
 
     def __bytes__(self) -> bytes:

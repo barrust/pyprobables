@@ -803,6 +803,24 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             self.assertFalse("test test test" in blm_new)
             blm_new.close()
 
+    def test_bfod_with_statement(self):
+        """a `with` block closes the filter at its end, writing it to disk, even after an exception"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            with BloomFilterOnDisk(fobj.name, 10, 0.05) as blm:
+                self.assertIsInstance(blm, BloomFilterOnDisk)
+                blm.add("this is a test")
+            self.assertIsNone(blm._BloomFilterOnDisk__file_pointer)  # type: ignore
+            with BloomFilterOnDisk(fobj.name) as reopened:
+                self.assertTrue("this is a test" in reopened)
+                self.assertEqual(reopened.elements_added, 1)
+
+            with self.assertRaises(ValueError), BloomFilterOnDisk(fobj.name) as blm:
+                blm.add("added before the error")
+                raise ValueError("an error inside the block")
+            self.assertIsNone(blm._BloomFilterOnDisk__file_pointer)  # type: ignore
+            with BloomFilterOnDisk(fobj.name) as reopened:
+                self.assertTrue("added before the error" in reopened)
+
     # export to new file
     def test_bfod_export(self):
         """export to on disk to new file"""
