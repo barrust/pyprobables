@@ -18,7 +18,9 @@ from probables.hashes import KeyT
 def NamedTemporaryFile(  # noqa: N802
     dir: str | None = None, suffix: str | None = None, delete: bool = True
 ) -> Iterator[SimpleNamespace]:
-    """Like tempfile.NamedTemporaryFile, but the file is already closed; Windows cannot open it by name otherwise"""
+    """Like tempfile.NamedTemporaryFile, but the file is already closed; Windows cannot open it by name otherwise
+
+    Replace with tempfile.NamedTemporaryFile(delete_on_close=False) once Python 3.12 is the minimum"""
     file_descriptor, name = tempfile.mkstemp(dir=dir, suffix=suffix)
     os.close(file_descriptor)
     try:
