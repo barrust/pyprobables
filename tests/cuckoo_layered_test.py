@@ -6,7 +6,6 @@ import random
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -20,7 +19,7 @@ from probables import (  # noqa: E402
 )
 from probables.cuckoo._layer import CuckooLayer  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
-from tests.utilities import fixed_cuckoo_seed  # noqa: E402
+from tests.utilities import NamedTemporaryFile, fixed_cuckoo_seed  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -432,8 +431,7 @@ class TestCuckooReviewFixes(unittest.TestCase):
         data = bytes(cko)
         for bad in (data[:-3], data + b"\x00"):
             with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
-                fobj.write(bad)
-                fobj.flush()
+                Path(fobj.name).write_bytes(bad)
                 self.assertRaises(InitializationError, CuckooFilter, filepath=fobj.name)
                 self.assertRaises(InitializationError, CuckooFilter.load_error_rate, cko.error_rate, fobj.name)
 
