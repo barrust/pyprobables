@@ -1,6 +1,6 @@
 # PyProbables Changelog
 
-### Version 0.7.4 (unreleased)
+### Version 0.7.4
 
 * The Bloom filter `elements_added` setter raises `ValueError` for a value that is not an integer from 0 to `UINT64_T_MAX`; such values were accepted and broke `export()` later. Valid values can still be set, as in the C library
 * `BloomFilter`, `CountingBloomFilter`, `BloomFilterOnDisk`, `ExpandingBloomFilter`, `RotatingBloomFilter` and `CountMinSketch` loaders check that the data is exactly the array its footer describes plus the footer, as the C libraries do; truncated data and other structures' exports loaded silently with wrong contents. Invalid data raises `InitializationError` instead of `struct.error`, `ZeroDivisionError`, `OverflowError` or `binascii.Error`
@@ -19,6 +19,7 @@
 * Fix: `CountMinSketch.remove` (or a later `add`) took a count at the int32 limit back to a finite, wrong count, so an element that was still in the sketch could be reported as missing; it now stays at the limit, as in `join` and the C library; see [issue #192](https://github.com/barrust/pyprobables/issues/192)
 * `BloomFilterOnDisk` can be used in a `with` statement: it is closed, writing it to disk, when the block ends, even after an exception
 * Tests: the suite passes on Windows: temporary files are closed before they are opened again by name, and on-disk filters are closed before their files are removed; see [#190](https://github.com/barrust/pyprobables/pull/190); thanks [Sharath1036](https://github.com/Sharath1036)
+* Docs: `CountingCuckooFilter` documents its `filepath` and `hash_function` arguments; see [#195](https://github.com/barrust/pyprobables/pull/195); thanks [chang-pro](https://github.com/chang-pro)
 
 ### Version 0.7.3
 
