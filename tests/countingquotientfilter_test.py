@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Unittest class"""
 
+import os
 import random
 import sys
 import unittest
 from collections import Counter
+from io import BytesIO
 from pathlib import Path
+from struct import Struct
 from unittest import mock
 
 this_dir = Path(__file__).parent
@@ -13,13 +16,14 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
-from probables.exceptions import QuotientFilterError  # noqa: E402
+from probables.exceptions import InitializationError, QuotientFilterError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
 from probables.quotientfilter.countingquotientfilter import (  # noqa: E402
     _decode_run,
     _encode_counter,
     _encode_run,
 )
+from tests.utilities import NamedTemporaryFile  # noqa: E402
 
 
 class TestCounterEncoding(unittest.TestCase):
@@ -531,6 +535,143 @@ class TestCountingQuotientFilter(unittest.TestCase):
             self.assertEqual(dict(cqf.get_hashes()), dict(model))
             self.assertTrue(all(cqf.check_alt(h) == model[h] for h in pool))
             self.assertTrue(cqf.validate_metadata())
+
+    def test_cqf_export_and_load_file(self):
+        """Test exporting a CountingQuotientFilter to file and loading via filepath"""
+        cqf = CountingQuotientFilter(quotient=8, auto_expand=False)
+        cqf.max_load_factor = 0.8
+        for i in range(60):
+            cqf.add(f"item-{i}", num_els=(i % 7) + 1)
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".cqf", delete=True) as tmp:
+            cqf.export(tmp.name)
+            loaded = CountingQuotientFilter(filepath=tmp.name, auto_expand=False)
+            self.assertEqual(loaded.quotient, cqf.quotient)
+            self.assertEqual(loaded.elements_added, cqf.elements_added)
+            self.assertEqual(loaded.unique_elements, cqf.unique_elements)
+            self.assertEqual(loaded.slots_used, cqf.slots_used)
+            self.assertEqual(loaded.max_load_factor, 0.8)
+            self.assertFalse(loaded.auto_expand)
+            self.assertEqual(loaded.get_hashes(), cqf.get_hashes())
+            self.assertTrue(loaded.validate_metadata())
+            for i in range(60):
+                self.assertEqual(loaded.check(f"item-{i}"), (i % 7) + 1)
+            self.assertEqual(bytes(loaded), bytes(cqf))
+
+            # Further updates after load
+            self.assertEqual(loaded.add("item-0", 3), 4)
+            self.assertEqual(loaded.remove("item-0", 2), 2)
+            self.assertTrue(loaded.validate_metadata())
+
+    def test_cqf_bytes_and_frombytes(self):
+        """Test bytes()/BytesIO export and frombytes() import on CountingQuotientFilter"""
+        cqf = CountingQuotientFilter(quotient=7)
+        cqf.add("one", 1)
+        cqf.add("two", 2)
+        cqf.add("many", 500)
+
+        buf = BytesIO()
+        cqf.export(buf)
+        raw = buf.getvalue()
+        self.assertEqual(raw, bytes(cqf))
+
+        header = Struct("<4sB")
+        footer = Struct("<BQQQd")
+        self.assertEqual(raw[: header.size], header.pack(b"PCQF", 1))
+        self.assertEqual(
+            raw[-footer.size :],
+            footer.pack(cqf.quotient, cqf.elements_added, cqf.unique_elements, cqf.slots_used, cqf.max_load_factor),
+        )
+
+        for view in (raw, bytearray(raw), memoryview(raw)):
+            loaded = CountingQuotientFilter.frombytes(view)
+            self.assertEqual(loaded.get_hashes(), cqf.get_hashes())
+            self.assertEqual(loaded.check("many"), 500)
+            self.assertEqual(bytes(loaded), raw)
+
+        # Direct _load from BytesIO and raw bytes
+        stream_cqf = CountingQuotientFilter(quotient=3)
+        stream_cqf._load(BytesIO(raw))
+        self.assertEqual(stream_cqf.get_hashes(), cqf.get_hashes())
+        bytes_cqf = CountingQuotientFilter(quotient=3)
+        bytes_cqf._load(raw)
+        self.assertEqual(bytes_cqf.get_hashes(), cqf.get_hashes())
+
+        # Empty filter round-trip
+        empty = CountingQuotientFilter(quotient=6)
+        loaded_empty = CountingQuotientFilter.frombytes(bytes(empty))
+        self.assertEqual(loaded_empty.quotient, 6)
+        self.assertEqual(loaded_empty.elements_added, 0)
+        self.assertEqual(loaded_empty.unique_elements, 0)
+        self.assertEqual(loaded_empty.slots_used, 0)
+        self.assertTrue(loaded_empty.validate_metadata())
+
+    def test_cqf_load_invalid_inputs(self):
+        """Test that missing, empty, or corrupted CountingQuotientFilter streams raise InitializationError"""
+        self.assertRaises(InitializationError, CountingQuotientFilter, filepath="does-not-exist-cqf.bin")
+        self.assertRaises(InitializationError, CountingQuotientFilter, filepath=os.getcwd())
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".cqf", delete=True) as tmp:
+            self.assertRaises(InitializationError, CountingQuotientFilter, filepath=tmp.name)
+
+        cqf = CountingQuotientFilter(quotient=6)
+        cqf.add("alpha", 5)
+        raw = bytes(cqf)
+        qf = QuotientFilter(quotient=6)
+        qf.add("alpha")
+
+        header_size = Struct("<4sB").size
+        footer = Struct("<BQQQd")
+        footer_size = footer.size
+        body = raw[header_size:-footer_size]
+        bit_bytes = cqf.size // 8
+
+        # Wrong header / truncated / cross-format
+        for bad in (
+            b"",
+            b"short",
+            b"XCQF" + raw[4:],
+            raw[:4] + b"\x02" + raw[5:],
+            bytes(qf),
+        ):
+            self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, bad)
+
+        # Invalid footer fields
+        for bad_footer in (
+            footer.pack(2, 5, 1, cqf.slots_used, 0.85),
+            footer.pack(31, 5, 1, cqf.slots_used, 0.85),
+            footer.pack(6, 5, 1, cqf.slots_used, 0.0),
+            footer.pack(6, 5, 1, cqf.slots_used, 1.5),
+            footer.pack(6, 5, 1, cqf.slots_used, float("nan")),
+            footer.pack(6, 1, 5, cqf.slots_used, 0.85),  # elements_added < unique_elements
+            footer.pack(6, 5, 1, cqf.size, 0.85),  # slots_used >= size
+        ):
+            self.assertRaises(
+                InitializationError, CountingQuotientFilter.frombytes, raw[:header_size] + body + bad_footer
+            )
+
+        # Payload length mismatch
+        self.assertRaises(
+            InitializationError,
+            CountingQuotientFilter.frombytes,
+            raw[:header_size] + body[:-1] + raw[-footer_size:],
+        )
+
+        # Out-of-range remainder
+        bad_rem = bytearray(body)
+        Struct("<I").pack_into(bad_rem, 3 * bit_bytes, 1 << cqf.remainder)
+        self.assertRaises(
+            InitializationError,
+            CountingQuotientFilter.frombytes,
+            raw[:header_size] + bytes(bad_rem) + raw[-footer_size:],
+        )
+
+        # Mismatched count caught by validate_metadata()
+        self.assertRaises(
+            InitializationError,
+            CountingQuotientFilter.frombytes,
+            raw[:header_size] + body + footer.pack(6, 99, 1, cqf.slots_used, 0.85),
+        )
 
 
 if __name__ == "__main__":

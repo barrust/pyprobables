@@ -3,15 +3,20 @@ License: MIT
 Author: Tyler Barrus (barrust@gmail.com)
 """
 
+import math
 import operator
 import sys
 from array import array
 from collections.abc import Iterator
+from io import BytesIO, IOBase
+from mmap import mmap
+from pathlib import Path
+from struct import Struct
 from typing import TextIO
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import InitializationError, QuotientFilterError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
-from probables.utilities import Bitarray, deprecated
+from probables.utilities import Bitarray, BytesLike, MMap, deprecated, is_valid_file, resolve_path
 
 _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of the hash
 # the array type code that holds each remainder size; "I" and "L" vary in size by platform
@@ -22,6 +27,24 @@ def _remainder_storage(r_bits: int) -> tuple[int, str]:
     """The bits per slot, and the array type code, that hold remainders of `r_bits` bits"""
     bits = 8 if r_bits <= 8 else 16 if r_bits <= 16 else 32
     return bits, _TYPE_CODES[bits]
+
+
+def _array_to_le_bytes(arr: array) -> bytes:
+    """Serialize an integer array in little-endian byte order"""
+    if sys.byteorder == "big" and arr.itemsize > 1:  # pragma: no cover
+        swapped = array(arr.typecode, arr)
+        swapped.byteswap()
+        return swapped.tobytes()
+    return arr.tobytes()
+
+
+def _array_from_le_bytes(typecode: str, data: bytes) -> array:
+    """Deserialize an integer array from little-endian byte order"""
+    arr = array(typecode)
+    arr.frombytes(data)
+    if sys.byteorder == "big" and arr.itemsize > 1:  # pragma: no cover
+        arr.byteswap()
+    return arr
 
 
 def _check_quotient(quotient: int, largest: int = 31) -> int:
@@ -47,10 +70,12 @@ class QuotientFilter:
         auto_expand (bool): Automatically expand or not
         hash_function (function): Hashing strategy function to use `hf(key, number)`;
             only the lower 32 bits of the hash are used
+        filepath (str|Path): The path to the file to load or None if no file
     Returns:
         QuotientFilter: The initialized filter
     Raises:
-        QuotientFilterError: Raised when unable to initialize
+        QuotientFilterError: Raised when unable to initialize with invalid parameters
+        InitializationError: Raised when unable to load from `filepath`
     Note:
         The size of the QuotientFilter will be 2**q
     Note:
@@ -74,11 +99,55 @@ class QuotientFilter:
         "__mod_size",
     )
 
+    # header: magic(4) + version(1); bitarrays + remainders follow; footer: quotient(1) + elements_added(8) + max_lf(8)
+    __HEADER_STRUCT = Struct("<4sB")
+    __FOOTER_STRUCT = Struct("<BQd")
+    _QF_MAGIC = b"PQFL"
+    _QF_VERSION = 1
+
     def __init__(
-        self, quotient: int = 20, auto_expand: bool = True, hash_function: SimpleHashT | None = None
+        self,
+        quotient: int = 20,
+        auto_expand: bool = True,
+        hash_function: SimpleHashT | None = None,
+        filepath: str | Path | None = None,
     ):  # needs to be parameterized
-        quotient = _check_quotient(quotient)
-        self.__set_params(quotient, auto_expand, hash_function)
+        if filepath is not None:
+            if not is_valid_file(filepath) or not resolve_path(filepath).is_file():
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
+            self._auto_resize = bool(auto_expand)
+            self._hash_func = fnv_1a_32 if hash_function is None else hash_function  # type: ignore
+            self._load(filepath)
+        else:
+            quotient = _check_quotient(quotient)
+            self.__set_params(quotient, auto_expand, hash_function)
+
+    @classmethod
+    def frombytes(
+        cls,
+        b: BytesLike,
+        auto_expand: bool = True,
+        hash_function: SimpleHashT | None = None,
+    ) -> "QuotientFilter":
+        """Create a QuotientFilter from bytes
+
+        Args:
+            b (BytesLike): The bytes to load as a QuotientFilter
+            auto_expand (bool): Automatically expand or not
+            hash_function (function): Hashing strategy function to use `hf(key, number)`
+        Returns:
+            QuotientFilter: A QuotientFilter object
+        Raises:
+            InitializationError: When the byte stream is invalid"""
+        qf = cls(quotient=3, auto_expand=auto_expand, hash_function=hash_function)
+        qf._parse_bytes(b)
+        return qf
+
+    def __bytes__(self) -> bytes:
+        """Export QuotientFilter to `bytes`"""
+        with BytesIO() as filepointer:
+            self.export(filepointer)
+            return filepointer.getvalue()
 
     def __set_params(self, quotient: int, auto_expand: bool, hash_function: SimpleHashT | None):
         self._q: int = quotient
@@ -336,6 +405,86 @@ class QuotientFilter:
         self._is_shifted.clear()
         self._filter[:] = array(self._int_type_code, [0]) * self._size
         self._elements_added = 0
+
+    def export(self, file: Path | str | IOBase | mmap) -> None:
+        """Export the quotient filter to a file or file-like object
+
+        Args:
+            file (Path|str|IOBase|mmap): Path or open binary stream to export to"""
+        if not isinstance(file, IOBase | mmap):
+            file = resolve_path(file)
+            with open(file, "wb") as filepointer:
+                self.export(filepointer)  # type: ignore[arg-type]
+        else:
+            file.write(self.__HEADER_STRUCT.pack(self._QF_MAGIC, self._QF_VERSION))
+            file.write(self._is_occupied.bitarray.tobytes())
+            file.write(self._is_continuation.bitarray.tobytes())
+            file.write(self._is_shifted.bitarray.tobytes())
+            file.write(_array_to_le_bytes(self._filter))
+            file.write(self.__FOOTER_STRUCT.pack(self._q, self._elements_added, self._max_load_factor))
+
+    def _load(self, file: Path | str | IOBase | mmap | BytesLike) -> None:
+        """Load the quotient filter from a file, stream, or bytes"""
+        if isinstance(file, bytes | bytearray | memoryview):
+            self._parse_bytes(file)
+        elif isinstance(file, IOBase | mmap):
+            self._parse_bytes(file.read())
+        else:
+            path = resolve_path(file)
+            if path.stat().st_size == 0:
+                raise InitializationError(f"{self.__class__.__name__}: invalid byte stream")
+            with MMap(path) as filepointer:
+                self._parse_bytes(filepointer)
+
+    def _parse_bytes(self, data: BytesLike | mmap) -> None:
+        """Parse and validate an exported QuotientFilter byte stream"""
+        name = self.__class__.__name__
+        payload = bytes(data)
+        header_size, footer_size = self.__HEADER_STRUCT.size, self.__FOOTER_STRUCT.size
+        if len(payload) < header_size + footer_size:
+            raise InitializationError(f"{name}: invalid byte stream")
+        magic, version = self.__HEADER_STRUCT.unpack_from(payload)
+        if magic != self._QF_MAGIC or version != self._QF_VERSION:
+            raise InitializationError(f"{name}: invalid byte stream; not an exported {name}")
+
+        quotient, elements_added, max_load_factor = self.__FOOTER_STRUCT.unpack_from(
+            payload, len(payload) - footer_size
+        )
+        if quotient < 3 or quotient > 31 or not math.isfinite(max_load_factor) or not 0 < max_load_factor <= 1:
+            raise InitializationError(f"{name}: invalid byte stream")
+
+        size = 1 << quotient
+        r_bits = 32 - quotient
+        bits_per_elm, type_code = _remainder_storage(r_bits)
+        bit_bytes = size // 8
+        filt_bytes = size * (bits_per_elm // 8)
+        body = payload[header_size:-footer_size]
+        if len(body) != 3 * bit_bytes + filt_bytes:
+            raise InitializationError(f"{name}: invalid byte stream; payload length mismatch")
+
+        occ_bytes = body[:bit_bytes]
+        cont_bytes = body[bit_bytes : 2 * bit_bytes]
+        shift_bytes = body[2 * bit_bytes : 3 * bit_bytes]
+        rem_bytes = body[3 * bit_bytes :]
+
+        if any(c & ~s for c, s in zip(cont_bytes, shift_bytes, strict=True)):
+            raise InitializationError(f"{name}: invalid metadata bits")
+        non_empty = sum((o | c | s).bit_count() for o, c, s in zip(occ_bytes, cont_bytes, shift_bytes, strict=True))
+        occupied = sum(o.bit_count() for o in occ_bytes)
+        if elements_added != non_empty or occupied > elements_added or (elements_added > 0 and occupied == 0):
+            raise InitializationError(f"{name}: invalid element count")
+
+        filt = _array_from_le_bytes(type_code, rem_bytes)
+        if max(filt) >= (1 << r_bits):
+            raise InitializationError(f"{name}: invalid remainder value")
+
+        self.__set_params(quotient, self._auto_resize, self._hash_func)
+        self._is_occupied._bitarray = array("B", occ_bytes)
+        self._is_continuation._bitarray = array("B", cont_bytes)
+        self._is_shifted._bitarray = array("B", shift_bytes)
+        self._filter = filt
+        self._elements_added = elements_added
+        self._max_load_factor = max_load_factor
 
     def _shift_insert(self, q: int, r: int, orig_idx: int, insert_idx: int, flag: int):
         """Insert the element q and r by shifting elements as needed"""
