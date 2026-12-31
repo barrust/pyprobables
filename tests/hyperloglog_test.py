@@ -10,7 +10,6 @@ from io import BytesIO
 from pathlib import Path
 from random import Random
 from struct import Struct
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -19,6 +18,7 @@ sys.path.insert(0, str(this_dir.parent))
 from probables import HyperLogLog, HyperLogLogPlusPlus  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
+from tests.utilities import NamedTemporaryFile  # noqa: E402
 
 DELETE_TEMP_FILES = True
 

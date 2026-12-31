@@ -9,7 +9,6 @@ from io import BytesIO
 from pathlib import Path
 from random import Random
 from struct import Struct
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -23,6 +22,7 @@ from probables.hyperloglog.hllpp_bias_data import (  # noqa: E402
     LINEAR_COUNTING_THRESHOLD,
     RAW_ESTIMATE_DATA,
 )
+from tests.utilities import NamedTemporaryFile  # noqa: E402
 
 DELETE_TEMP_FILES = True
 

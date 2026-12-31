@@ -6,7 +6,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -14,7 +13,7 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingBloomFilter  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
-from tests.utilities import calc_file_md5, different_hash  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
 

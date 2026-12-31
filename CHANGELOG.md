@@ -17,6 +17,8 @@
 * Fix: a `BloomFilterOnDisk` whose construction failed reported an ignored `AttributeError` when it was garbage collected
 * Fix: `CuckooFilter` and `CountingCuckooFilter` reported the wrong `error_rate` after `frombytes()` of a filter with a non-default `bucket_size`; see [#186](https://github.com/barrust/pyprobables/pull/186)
 * Fix: `CountMinSketch.remove` (or a later `add`) took a count at the int32 limit back to a finite, wrong count, so an element that was still in the sketch could be reported as missing; it now stays at the limit, as in `join` and the C library; see [issue #192](https://github.com/barrust/pyprobables/issues/192)
+* `BloomFilterOnDisk` can be used in a `with` statement: it is closed, writing it to disk, when the block ends, even after an exception
+* Tests: the suite passes on Windows: temporary files are closed before they are opened again by name, and on-disk filters are closed before their files are removed; see [#190](https://github.com/barrust/pyprobables/pull/190); thanks [Sharath1036](https://github.com/Sharath1036)
 
 ### Version 0.7.3
 
