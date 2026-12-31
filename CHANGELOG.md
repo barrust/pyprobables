@@ -36,6 +36,27 @@
   * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports
 * `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
 
+### Version 0.7.4
+
+* The Bloom filter `elements_added` setter raises `ValueError` for a value that is not an integer from 0 to `UINT64_T_MAX`; such values were accepted and broke `export()` later. Valid values can still be set, as in the C library
+* `BloomFilter`, `CountingBloomFilter`, `BloomFilterOnDisk`, `ExpandingBloomFilter`, `RotatingBloomFilter` and `CountMinSketch` loaders check that the data is exactly the array its footer describes plus the footer, as the C libraries do; truncated data and other structures' exports loaded silently with wrong contents. Invalid data raises `InitializationError` instead of `struct.error`, `ZeroDivisionError`, `OverflowError` or `binascii.Error`
+* Fix: `CountingBloomFilter.intersection` added the two counts; it now keeps the smaller one
+* Fix: `frombytes` on a subclass of `BloomFilter`, `CountingBloomFilter`, `ExpandingBloomFilter` or `RotatingBloomFilter` returned the base class
+* Fix: a `RotatingBloomFilter` loaded with a smaller `max_queue_size` kept every Bloom Filter; the oldest are dropped on load
+* Fix: an invalid `hex_string` was silently ignored, building an empty filter; it now raises `InitializationError`
+* Fix: changing the dict returned by `HeavyHitters.heavy_hitters` or `StreamThreshold.meets_threshold` corrupted the sketch; they now return copies
+* `HyperLogLog` and `HyperLogLogPlusPlus` `merge` raise `TypeError` for a non-sketch argument and `SimilarityError` for a precision or hash function mismatch, like the other structures (was `AttributeError` or `NotSupportedError`)
+* `CountMinSketchError` and `QuotientFilterError` can be imported from `probables`
+* Count-Min Sketch `add_alt`, `remove_alt` and `check_alt` require one hash per row; fewer silently used only some rows, more raised `IndexError`. Both raise `CountMinSketchError`
+* `StreamThreshold` rejects a `threshold` that is not an integer, and `HyperLogLog`/`HyperLogLogPlusPlus` a `precision` that is not one, with `InitializationError` (they failed later with unrelated `TypeError`s)
+* `BloomFilterOnDisk.export` writes to an open file like the other filters, and `export(None)` raises `TypeError` instead of doing nothing
+* Fix: a `BloomFilterOnDisk` whose construction failed reported an ignored `AttributeError` when it was garbage collected
+* Fix: `CuckooFilter` and `CountingCuckooFilter` reported the wrong `error_rate` after `frombytes()` of a filter with a non-default `bucket_size`; see [#186](https://github.com/barrust/pyprobables/pull/186)
+* Fix: `CountMinSketch.remove` (or a later `add`) took a count at the int32 limit back to a finite, wrong count, so an element that was still in the sketch could be reported as missing; it now stays at the limit, as in `join` and the C library; see [issue #192](https://github.com/barrust/pyprobables/issues/192)
+* `BloomFilterOnDisk` can be used in a `with` statement: it is closed, writing it to disk, when the block ends, even after an exception
+* Tests: the suite passes on Windows: temporary files are closed before they are opened again by name, and on-disk filters are closed before their files are removed; see [#190](https://github.com/barrust/pyprobables/pull/190); thanks [Sharath1036](https://github.com/Sharath1036)
+* Docs: `CountingCuckooFilter` documents its `filepath` and `hash_function` arguments; see [#195](https://github.com/barrust/pyprobables/pull/195); thanks [chang-pro](https://github.com/chang-pro)
+
 ### Version 0.7.3
 
 * Supported Python versions are now 3.11 to 3.15; Python 3.10 reached end of life in October 2026; see [#179](https://github.com/barrust/pyprobables/pull/179)

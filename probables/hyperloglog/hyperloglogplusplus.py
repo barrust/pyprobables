@@ -12,7 +12,7 @@ from struct import Struct
 from struct import error as StructError
 
 from probables.constants import UINT64_T_MAX
-from probables.exceptions import InitializationError, NotSupportedError
+from probables.exceptions import InitializationError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT
 from probables.hyperloglog.hllpp_bias_data import (
     BIAS_DATA,
@@ -302,13 +302,19 @@ class HyperLogLogPlusPlus(HyperLogLog):
         self._is_sparse = False
 
     def merge(self, second: "HyperLogLogPlusPlus | HyperLogLog") -> None:
-        """Merge another sketch into this one"""
+        """Merge another sketch into this one
+
+        Args:
+            second (HyperLogLog|HyperLogLogPlusPlus): The sketch to merge
+        Raises:
+            TypeError: When `second` is not a HyperLogLog or HyperLogLogPlusPlus
+            SimilarityError: When the precision or hash function differ"""
         if not isinstance(second, (HyperLogLog, HyperLogLogPlusPlus)):
-            raise NotSupportedError("Unable to merge with provided type")
+            raise TypeError("Unable to merge with provided type")
         if self.precision != second.precision:
-            raise NotSupportedError("Unable to merge HyperLogLogPlusPlus with different precision values")
+            raise SimilarityError("Unable to merge HyperLogLogPlusPlus with different precision values")
         if self._hash_function("test", 0) != second._hash_function("test", 0):
-            raise NotSupportedError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
 
         if isinstance(second, HyperLogLogPlusPlus) and second.is_sparse:
             if self._is_sparse:

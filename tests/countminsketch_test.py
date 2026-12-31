@@ -6,7 +6,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -15,7 +14,7 @@ sys.path.insert(0, str(this_dir.parent))
 from probables import CountMeanMinSketch, CountMeanSketch, CountMinSketch, HeavyHitters, StreamThreshold  # noqa: E402
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN  # noqa: E402
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError  # noqa: E402
-from tests.utilities import calc_file_md5, different_hash  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -1047,6 +1046,35 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(INT32_T_MIN, sketch.check("a"))
         self.assertEqual(INT32_T_MAX, sketch.check("b"))
 
+    def test_saturated_count_stays_saturated(self):
+        """a count at a limit is unknown, so remove and add leave it there (it became a finite, wrong count)"""
+        sketch = CountMinSketch(width=1000, depth=5)
+        sketch.add("a", 2**31 + 10)  # clamped to INT32_T_MAX
+        self.assertEqual(INT32_T_MAX, sketch.remove("a", 2**31 - 1))  # was 0, but 11 are left
+        self.assertTrue("a" in sketch)
+
+        sketch.remove("b", 2**31 + 10)  # clamped to INT32_T_MIN
+        self.assertEqual(INT32_T_MIN, sketch.add("b", 2**31))  # was 0
+        self.assertEqual(INT32_T_MIN, sketch.check("b"))
+
+    def test_saturated_row_does_not_stop_other_rows(self):
+        """only the saturated rows keep their count; the other rows still change"""
+        for limit, change, others in ((INT32_T_MAX, -2, 3), (INT32_T_MIN, 2, 7)):
+            sketch = CountMinSketch(width=10, depth=3)
+            sketch.add("a", 5)
+            hashes = sketch.hashes("a")
+            sketch._bins[hashes[0] % sketch.width] = limit
+            sketch.add("a", change)
+            rows = [sketch._bins[(h % sketch.width) + i * sketch.width] for i, h in enumerate(hashes)]
+            self.assertEqual([limit, others, others], rows)
+
+    def test_stream_threshold_keeps_saturated_element(self):
+        """an element whose count is saturated is still above the threshold after a remove"""
+        stream = StreamThreshold(threshold=5, width=1000, depth=5)
+        stream.add("a", 2**31 + 10)
+        stream.remove("a", 2**31 - 1)  # 11 are left
+        self.assertEqual({"a": INT32_T_MAX}, stream.meets_threshold)
+
     def test_add_clamps_each_row(self):
         """an add that clamps in one row still updates every other row"""
         sketch = CountMinSketch(width=10, depth=3)
@@ -1100,6 +1128,65 @@ class TestCountMinSketchReviewFixes(unittest.TestCase):
         self.assertEqual(0, sum(1 for x in sketch._bins if x))
         self.assertEqual(500, len(sketch._bins))
         self.assertEqual(0, sketch.elements_added)
+
+
+class TestHashCount(unittest.TestCase):
+    def test_alt_methods_need_one_hash_per_row(self):
+        """too few hashes updated only some rows; too many raised IndexError"""
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("a", 5)
+        for hashes in (cms.hashes("a")[:2], cms.hashes("a", 7)):
+            with self.subTest(n=len(hashes)):
+                self.assertRaises(CountMinSketchError, cms.add_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.remove_alt, hashes)
+                self.assertRaises(CountMinSketchError, cms.check_alt, hashes)
+        self.assertEqual(cms.check("a"), 5)
+
+
+class TestStreamThresholdValidation(unittest.TestCase):
+    def test_threshold_must_be_an_integer(self):
+        """a threshold that is not an integer is rejected up front (it failed on the first add)"""
+        for threshold in (None, "10", 1.5, True):
+            with self.subTest(threshold=threshold):
+                self.assertRaises(InitializationError, StreamThreshold, width=10, depth=2, threshold=threshold)
+        self.assertEqual(StreamThreshold(width=10, depth=2, threshold=-1).threshold, -1)
+
+
+class TestTrackedElementsAreCopies(unittest.TestCase):
+    def test_heavy_hitters_copy(self):
+        """changing the returned heavy hitters does not change the sketch (it corrupted it)"""
+        hh = HeavyHitters(num_hitters=2, width=100, depth=3)
+        hh.add("a", 5)
+        hh.add("b", 3)
+        hh.heavy_hitters.clear()
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "b": 3})
+        hh.add("c", 10)
+        self.assertEqual(hh.heavy_hitters, {"a": 5, "c": 10})
+
+    def test_meets_threshold_copy(self):
+        """changing the returned elements does not change the sketch"""
+        st = StreamThreshold(threshold=2, width=100, depth=3)
+        st.add("a", 5)
+        st.meets_threshold.clear()
+        self.assertEqual(st.meets_threshold, {"a": 5})
+
+
+class TestCountMinSketchLoadValidation(unittest.TestCase):
+    def test_cms_frombytes_wrong_size(self):
+        """truncated data, a zero width, or another structure's export raises InitializationError"""
+        from struct import pack
+
+        from probables import BloomFilter
+
+        cms = CountMinSketch(width=100, depth=5)
+        cms.add("this is a test")
+        data = bytes(cms)
+        zero_width = pack("IIq", 0, 5, 0)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[4:], data + b"\x00" * 4, zero_width, bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, CountMinSketch.frombytes, bad)
+                self.assertRaises(InitializationError, HeavyHitters.frombytes, bad)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import math
 import operator
 import os
 from array import array
+from binascii import Error as BinasciiError
 from binascii import hexlify, unhexlify
 from io import BufferedRandom, BytesIO, IOBase
 from mmap import mmap
@@ -15,6 +16,7 @@ from numbers import Number
 from pathlib import Path
 from shutil import copyfile
 from struct import Struct
+from struct import error as StructError
 from textwrap import wrap
 from typing import Union
 
@@ -98,7 +100,9 @@ class BloomFilter:
             if not is_valid_file(filepath):
                 raise InitializationError("Bloom Filter: failed to load provided file")
             self._load(filepath, hash_function)
-        elif is_hex_string(hex_string):
+        elif hex_string is not None:
+            if not is_hex_string(hex_string):
+                raise InitializationError("Bloom Filter: the hex string is not valid hex")
             self._load_hex(hex_string, hash_function)
         else:
             if est_elements is None or false_positive_rate is None:
@@ -185,8 +189,18 @@ class BloomFilter:
 
     @elements_added.setter
     def elements_added(self, val: int):
-        """set the els added"""
-        self._els_added = val
+        """set the els added
+
+        Raises:
+            ValueError: If `val` is not an integer from 0 to UINT64_T_MAX, which the export could not store"""
+        try:
+            valid = not isinstance(val, bool) and 0 <= operator.index(val) <= UINT64_T_MAX
+        except TypeError:
+            valid = False
+        if not valid:
+            msg = f"{self.__class__.__name__}: elements_added must be an integer from 0 to {UINT64_T_MAX}"
+            raise ValueError(msg)
+        self._els_added = operator.index(val)
 
     @property
     def is_on_disk(self) -> bool:
@@ -337,7 +351,7 @@ class BloomFilter:
             BloomFilter: A Bloom Filter object
         """
         # the smallest filter, so the array it allocates costs nothing to replace when loading
-        blm = BloomFilter(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
+        blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load(b, hash_function=blm.hash_function)
         return blm
 
@@ -400,7 +414,7 @@ class BloomFilter:
 
         both = self._bloom_as_int() & second._bloom_as_int()
         res._bloom = array(res._typecode, both.to_bytes(res.bloom_length, "little"))
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def union(self, second: SimpleBloomT) -> "BloomFilter":
@@ -429,7 +443,7 @@ class BloomFilter:
 
         either = self._bloom_as_int() | second._bloom_as_int()
         res._bloom = array(res._typecode, either.to_bytes(res.bloom_length, "little"))
-        res.elements_added = res.estimate_elements()
+        res._els_added = res.estimate_elements()
         return res
 
     def jaccard_index(self, second: SimpleBloomT) -> float:
@@ -507,12 +521,17 @@ class BloomFilter:
         self._num_bits = n_bits
 
     def _load_hex(self, hex_string: str, hash_function: HashFuncT | None = None) -> None:
-        """placeholder for loading from hex string"""
+        """load the Bloom Filter from a hex string"""
         offset = self._FOOTER_STRUCT_BE.size * 2
-        est_els, els_added, fpr, n_hashes, n_bits = self._parse_footer(
-            self._FOOTER_STRUCT_BE, unhexlify(hex_string[-offset:])
-        )
+        if len(hex_string) % 2:
+            raise InitializationError(f"{self.__class__.__name__}: the hex string has an odd number of digits")
+        try:
+            footer = unhexlify(hex_string[-offset:])
+        except BinasciiError as ex:
+            raise InitializationError(f"{self.__class__.__name__}: the hex string is not valid hex") from ex
+        est_els, els_added, fpr, n_hashes, n_bits = self._parse_footer(self._FOOTER_STRUCT_BE, footer)
         self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+        self._check_data_size(len(hex_string) // 2, self._FOOTER_STRUCT_BE.size)
         self._bloom = array(self._typecode, unhexlify(hex_string[:-offset]))
         self._els_added = els_added
 
@@ -533,6 +552,7 @@ class BloomFilter:
                 file[-1 * offset :],  # type: ignore
             )
             self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+            self._check_data_size(len(file), offset)  # type: ignore
             # now read in the bit array!
             self._parse_bloom_array(file, self._IMPT_STRUCT.size * self.bloom_length)  # type: ignore
             self._els_added = els_added
@@ -540,8 +560,14 @@ class BloomFilter:
     @classmethod
     def _parse_footer(cls, stct: Struct, d: BytesLike) -> tuple[int, int, float, int, int]:
         """parse footer returning the data: estimated elements, elements added,
-        false positive rate, number hashes, number bits"""
-        e_elms, e_added, fpr = stct.unpack_from(bytearray(d))
+        false positive rate, number hashes, number bits
+
+        Raises:
+            InitializationError: If the data is too short to hold a footer, or the footer is invalid"""
+        try:
+            e_elms, e_added, fpr = stct.unpack_from(bytearray(d))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
 
         est_elements = e_elms
         els_added = e_added
@@ -549,6 +575,13 @@ class BloomFilter:
         fpr, n_hashes, n_bits = cls._get_optimized_params(est_elements, fpr)
 
         return int(est_elements), int(els_added), float(fpr), int(n_hashes), int(n_bits)
+
+    def _check_data_size(self, size: int, footer_size: int) -> None:
+        """raise InitializationError unless `size` bytes is exactly the array its footer describes plus the footer"""
+        expected = self._IMPT_STRUCT.size * self.bloom_length + footer_size
+        if size != expected:
+            msg = f"{self.__class__.__name__}: the data is {size} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
 
     def _parse_bloom_array(self, b: BytesLike, offset: int) -> None:
         """parse bytes into the bloom array"""
@@ -590,6 +623,9 @@ class BloomFilterOnDisk(BloomFilter):
         Initialization order of operations:
             1) A non-empty file at filepath is loaded (it is never overwritten)
             2) Otherwise a new file is created from the estimated elements and false positive rate
+    Note:
+        The filter keeps its file open: use it in a `with` statement, or call `close()`, to write it to disk
+        and release the file
     """
 
     __slots__ = ["_filepath", "__file_pointer"]
@@ -629,6 +665,14 @@ class BloomFilterOnDisk(BloomFilter):
         """handle if user doesn't close the on disk Bloom Filter"""
         self.close()
 
+    def __enter__(self) -> "BloomFilterOnDisk":
+        """Use the filter in a `with` statement; it is closed when the block ends"""
+        return self
+
+    def __exit__(self, *args, **kwargs) -> None:
+        """Close the filter (writing it to disk) when the `with` block ends, even after an exception"""
+        self.close()
+
     def __bytes__(self) -> bytes:
         return bytes(self._bloom)
 
@@ -642,19 +686,24 @@ class BloomFilterOnDisk(BloomFilter):
             self.__file_pointer.close()
             self.__file_pointer = None
 
-    def export(self, file: str | Path) -> None:  # type: ignore
-        """Export to disk if a different location
+    def export(self, file: Path | str | IOBase | mmap) -> None:  # type: ignore
+        """Export to disk if a different location, or to an open file
 
         Args:
-            file (str|Path): The filename to which the Bloom Filter will be exported
+            file (str|Path|IOBase|mmap): The file or filepath to which the Bloom Filter will be exported
+        Raises:
+            TypeError: If `file` is None
         Note:
-            Only exported if the filename is not the original filename"""
+            A filepath is only written if it is not the Bloom Filter's own file"""
+        if file is None:
+            raise TypeError("BloomFilterOnDisk: export needs a file or filepath")
         self.__update()
-        if file:
-            file = resolve_path(file)
-            if file != self._filepath:
-                copyfile(self._filepath, file)
-        # otherwise, nothing to do!
+        if isinstance(file, IOBase | mmap):
+            file.write(bytes(self))
+            return
+        file = resolve_path(file)
+        if file != self._filepath:
+            copyfile(self._filepath, file)
 
     def _load(self, file: str | Path, hash_function: HashFuncT | None = None):  # type: ignore
         """load the Bloom Filter on disk"""
@@ -663,11 +712,15 @@ class BloomFilterOnDisk(BloomFilter):
         file = resolve_path(file)
         with open(file, "r+b") as filepointer:
             offset = self._FOOTER_STRUCT.size
+            size = os.fstat(filepointer.fileno()).st_size
+            if size < offset:
+                raise InitializationError(f"{self.__class__.__name__}: the file is too short to hold a footer")
             filepointer.seek(offset * -1, os.SEEK_END)
             est_els, els_added, fpr = self._FOOTER_STRUCT.unpack_from(filepointer.read(offset))
 
             fpr, n_hashes, n_bits = self._get_optimized_params(est_els, fpr)
             self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
+            self._check_data_size(size, offset)
             self._els_added = els_added
         # setup a few additional items
         self.__file_pointer = open(file, "r+b")  # noqa: SIM115

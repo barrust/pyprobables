@@ -7,7 +7,6 @@ import random
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -15,7 +14,7 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import CuckooFilter, CuckooFilterFullError, InitializationError  # noqa: E402
 from probables.hashes import fnv_1a  # noqa: E402
-from tests.utilities import calc_file_md5, fixed_cuckoo_seed  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, fixed_cuckoo_seed  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -320,6 +319,12 @@ class TestCuckooFilter(unittest.TestCase):
         for i in range(1000):
             self.assertTrue(cko2.check(str(i)))
         self.assertFalse(cko2.check("9999"))
+
+    def test_cuckoo_filter_frombytes_error_rate(self):
+        """test that the error rate matches the loaded bucket size"""
+        cko = CuckooFilter(capacity=100, bucket_size=8)
+        cko2 = CuckooFilter.frombytes(bytes(cko))
+        self.assertEqual(cko.error_rate, cko2.error_rate)
 
     def test_cuckoo_filter_zero_fingerprint(self):
         """test that an element whose hash bits are all 0 is kept when exported and loaded"""

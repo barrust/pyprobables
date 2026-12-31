@@ -10,10 +10,12 @@ from probables.blooms import (
 from probables.countminsketch import CountMeanMinSketch, CountMeanSketch, CountMinSketch, HeavyHitters, StreamThreshold
 from probables.cuckoo import CountingCuckooFilter, CuckooFilter
 from probables.exceptions import (
+    CountMinSketchError,
     CuckooFilterFullError,
     InitializationError,
     NotSupportedError,
     ProbablesBaseException,
+    QuotientFilterError,
     RotatingBloomFilterError,
     SimilarityError,
 )
@@ -25,7 +27,7 @@ __author__ = "Tyler Barrus"
 __maintainer__ = "Tyler Barrus"
 __email__ = "barrust@gmail.com"
 __license__ = "MIT"
-__version__ = "0.7.3"
+__version__ = "0.7.4"
 __credits__: list[str] = []
 __url__ = "https://github.com/barrust/pyprobables"
 __bugtrack_url__ = "https://github.com/barrust/pyprobables/issues"
@@ -54,4 +56,6 @@ __all__ = [
     "CountingQuotientFilter",
     "Bitarray",
     "SimilarityError",
+    "CountMinSketchError",
+    "QuotientFilterError",
 ]

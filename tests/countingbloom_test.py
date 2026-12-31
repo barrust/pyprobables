@@ -6,7 +6,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -15,7 +14,7 @@ sys.path.insert(0, str(this_dir.parent))
 from probables import CountingBloomFilter  # noqa: E402
 from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
-from tests.utilities import calc_file_md5, different_hash  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, different_hash  # noqa: E402
 
 DELETE_TEMP_FILES = True
 
@@ -495,6 +494,15 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm2 = CountingBloomFilter(est_elements=10, false_positive_rate=0.01)
         self.assertRaises(SimilarityError, lambda: blm1.union(blm2))
 
+    def test_cbf_inter_uses_smaller_count(self):
+        """the intersection keeps the smaller of the two counts (it added them)"""
+        blm1 = CountingBloomFilter(est_elements=100, false_positive_rate=0.05)
+        blm1.add("key", 3)
+        blm2 = CountingBloomFilter(est_elements=100, false_positive_rate=0.05)
+        blm2.add("key", 5)
+        self.assertEqual(blm1.intersection(blm2).check("key"), 3)
+        self.assertEqual(blm2.intersection(blm1).check("key"), 3)
+
     def test_cbf_inter(self):
         """test calculating the intersection between two
         counting bloom filters"""
@@ -505,7 +513,7 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm2.add("this is a test", 10)
         res = blm1.intersection(blm2)
 
-        self.assertEqual(res.check("this is a test"), 20)
+        self.assertEqual(res.check("this is a test"), 10)
         self.assertEqual(res.check("this is a different test"), 0)
         self.assertEqual(res.check("this is not a test"), 0)
         self.assertEqual(res.elements_added, 1)
@@ -626,6 +634,32 @@ class TestCountingBloomFilterReviewFixes(unittest.TestCase):
         blm.add("a", 100)
         in_use = sum(1 for x in blm.bloom if x > 0)
         self.assertIn(f"\tindex fullness: {in_use / blm.number_bits:.6}\n", str(blm))
+
+
+class TestCountingBloomFilterLoadValidation(unittest.TestCase):
+    def test_cbf_frombytes_subclass(self):
+        """frombytes on a subclass returns the subclass"""
+
+        class MyCounting(CountingBloomFilter):
+            pass
+
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test", 3)
+        blm2 = MyCounting.frombytes(bytes(blm))
+        self.assertIs(type(blm2), MyCounting)
+        self.assertEqual(blm2.check("this is a test"), 3)
+
+    def test_cbf_frombytes_wrong_size(self):
+        """truncated data, or a plain Bloom Filter's export, raises InitializationError"""
+        from probables import BloomFilter
+
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("this is a test")
+        data = bytes(blm)
+        bloom_data = bytes(BloomFilter(est_elements=10, false_positive_rate=0.05))
+        for bad in (data[8:], data + b"\x00" * 4, bloom_data, b""):
+            with self.subTest(size=len(bad)):
+                self.assertRaises(InitializationError, CountingBloomFilter.frombytes, bad)
 
 
 if __name__ == "__main__":

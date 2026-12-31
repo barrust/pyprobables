@@ -11,6 +11,7 @@ from mmap import mmap
 from numbers import Number
 from pathlib import Path
 from struct import Struct
+from struct import error as StructError
 
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError
@@ -317,8 +318,18 @@ class CountMinSketch:
             hashes (list): The hashes representing the element to check
         Returns:
             int: The number of times the element was likely inserted"""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         return self.__query_method([self._bins[i] for i in bins])
+
+    def _bins_for(self, hashes: HashResultsT) -> list[int]:
+        """list(int): the bin in each row for the hashes of an element
+
+        Raises:
+            CountMinSketchError: If there is not exactly one hash per row (`depth` hashes)"""
+        if len(hashes) != self.depth:
+            msg = f"Count-Min Sketch: expected {self.depth} hashes (one per row), got {len(hashes)}"
+            raise CountMinSketchError(msg)
+        return [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
 
     def export(self, file: Path | str | IOBase | mmap) -> None:
         """Export the count-min sketch to disk
@@ -387,16 +398,17 @@ class CountMinSketch:
     def __update(self, hashes: HashResultsT, num_els: int) -> int:
         """Add num_els (negative to remove) to each row's bin, saturating at the int32 limits
 
+        A saturated bin (its true value is unknown) never changes, as in `join` and the C version.
         Every new value is calculated and clamped before any is written, so a count that would
         pass a limit (num_els can be negative for either) cannot leave rows partly updated."""
-        bins = [(val % self.width) + (i * self.width) for i, val in enumerate(hashes)]
+        bins = self._bins_for(hashes)
         counts = self._bins
         vals = [counts[x] + num_els for x in bins]
-        if num_els >= 0:
-            if max(vals) > INT32_T_MAX:
-                vals = [min(val, INT32_T_MAX) for val in vals]
-        elif min(vals) < INT32_T_MIN:
-            vals = [max(val, INT32_T_MIN) for val in vals]
+        # only a bin already at a limit, or one that reaches it, needs the slower per-bin update
+        low = INT32_T_MIN + max(num_els, 0)
+        high = INT32_T_MAX + min(num_els, 0)
+        if min(vals) <= low or max(vals) >= high:
+            vals = [self.__saturating_add(counts[x], num_els) for x in bins]
         for idx, val in zip(bins, vals, strict=True):
             counts[idx] = val
 
@@ -407,6 +419,13 @@ class CountMinSketch:
             elements_added = INT64_T_MIN
         self.__elements_added = elements_added
         return self.__query_method(vals)
+
+    @staticmethod
+    def __saturating_add(count: int, num_els: int) -> int:
+        """int: `count + num_els` kept within the int32 limits; a count already at a limit stays there"""
+        if count in (INT32_T_MIN, INT32_T_MAX):
+            return count
+        return max(INT32_T_MIN, min(count + num_els, INT32_T_MAX))
 
     def __load(self, file: Path | str | IOBase | mmap):
         """load the count-min sketch from file"""
@@ -421,12 +440,19 @@ class CountMinSketch:
     def _parse_footer(cls, file: BytesLike) -> tuple[int, int, int]:
         """return width, depth and elements added, in that order"""
         offset = cls.__FOOTER_STRUCT.size
-        width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        try:
+            width, depth, elements_added = cls.__FOOTER_STRUCT.unpack_from(bytes(file[-1 * offset :]))
+        except StructError as ex:
+            raise InitializationError(f"{cls.__name__}: the data is too short to hold a footer") from ex
         return width, depth, elements_added
 
     def _parse_bytes(self, file: BytesLike):
         """parse bytes or a mapped file to setup the CountMin-Sketch"""
         width, depth, els_added = self._parse_footer(file)
+        expected = self.__BASIC_BIN_STRUCT.size * width * depth + self.__FOOTER_STRUCT.size
+        if width < 1 or depth < 1 or len(file) != expected:
+            msg = f"{self.__class__.__name__}: the data is {len(file)} bytes, but its footer describes {expected}"
+            raise InitializationError(msg)
         self.__width = width
         self.__depth = depth
         self.__elements_added = els_added
@@ -645,8 +671,8 @@ class HeavyHitters(CountMinSketch):
         """dict: Return the heavy hitters, or most common elements
 
         Note:
-            Not settable"""
-        return self.__top_x
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__top_x)
 
     @property
     def number_heavy_hitters(self) -> int:
@@ -782,6 +808,8 @@ class StreamThreshold(CountMinSketch):
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
+        if isinstance(threshold, bool) or not isinstance(threshold, int):
+            raise InitializationError("StreamThreshold: threshold must be an integer")
         super().__init__(
             width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
         )
@@ -828,8 +856,11 @@ class StreamThreshold(CountMinSketch):
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that meet the required threshold (with value)"""
-        return self.__meets_threshold
+        """dict: Those keys that meet the required threshold (with value)
+
+        Note:
+            Not settable; a copy, so changing it does not change the sketch"""
+        return dict(self.__meets_threshold)
 
     @property
     def threshold(self) -> int:
