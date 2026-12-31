@@ -6,9 +6,11 @@ import os
 import random
 import sys
 import unittest
+from io import BytesIO
 from pathlib import Path
+from struct import Struct
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import InitializationError, QuotientFilterError
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -650,3 +652,154 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(data[116], "114\t--\t1-0-1\tRun Start")
         self.assertEqual(data[10], "8\t--\t0-1-1\tContinuation")
         self.assertEqual(data[11], "9\t--\t0-0-1\tRun Start")
+
+    def test_qf_export_and_load_file(self):
+        """Test exporting a QuotientFilter to a file and loading it via filepath"""
+        for quotient in (8, 16):
+            qf = QuotientFilter(quotient=quotient, auto_expand=False)
+            qf.max_load_factor = 0.75
+            items = [f"item-{i}" for i in range(150)]
+            for item in items:
+                qf.add(item)
+
+            with NamedTemporaryFile(dir=os.getcwd(), suffix=".qf", delete=DELETE_TEMP_FILES) as tmp:
+                qf.export(tmp.name)
+                loaded = QuotientFilter(filepath=tmp.name, auto_expand=False)
+                self.assertEqual(loaded.quotient, qf.quotient)
+                self.assertEqual(loaded.remainder, qf.remainder)
+                self.assertEqual(loaded.elements_added, qf.elements_added)
+                self.assertEqual(loaded.max_load_factor, 0.75)
+                self.assertFalse(loaded.auto_expand)
+                self.assertEqual(loaded.get_hashes(), qf.get_hashes())
+                self.assertTrue(all(item in loaded for item in items))
+                self.assertFalse("not-present-xyz" in loaded)
+                self.assertEqual(bytes(loaded), bytes(qf))
+
+                # Mutations continue to work after loading
+                loaded.add("extra-item")
+                self.assertIn("extra-item", loaded)
+                loaded.remove("extra-item")
+                self.assertNotIn("extra-item", loaded)
+
+    def test_qf_bytes_and_frombytes(self):
+        """Test exporting via bytes()/BytesIO and loading via frombytes()"""
+        qf = QuotientFilter(quotient=8)
+        for i in range(100):
+            qf.add(f"k-{i}")
+
+        buf = BytesIO()
+        qf.export(buf)
+        raw = buf.getvalue()
+        self.assertEqual(raw, bytes(qf))
+
+        header = Struct("<4sB")
+        footer = Struct("<BQd")
+        self.assertEqual(raw[: header.size], header.pack(b"PQFL", 1))
+        self.assertEqual(raw[-footer.size :], footer.pack(qf.quotient, qf.elements_added, qf.max_load_factor))
+
+        for view in (raw, bytearray(raw), memoryview(raw)):
+            loaded = QuotientFilter.frombytes(view)
+            self.assertEqual(loaded.get_hashes(), qf.get_hashes())
+            self.assertEqual(bytes(loaded), raw)
+
+        # Empty filter round-trip
+        empty = QuotientFilter(quotient=6)
+        loaded_empty = QuotientFilter.frombytes(bytes(empty))
+        self.assertEqual(loaded_empty.quotient, 6)
+        self.assertEqual(loaded_empty.elements_added, 0)
+        self.assertEqual(loaded_empty.get_hashes(), [])
+
+    def test_qf_load_custom_hash_and_stream(self):
+        """Test loading with a custom hash function and from an open stream"""
+
+        def custom_hash(key, depth=0):
+            return (fnv_1a(key, depth) ^ 0x5A5A5A5A) & 0xFFFFFFFF
+
+        qf = QuotientFilter(quotient=7, hash_function=custom_hash)
+        for i in range(40):
+            qf.add(f"v-{i}")
+
+        loaded = QuotientFilter.frombytes(bytes(qf), hash_function=custom_hash)
+        self.assertTrue(all(f"v-{i}" in loaded for i in range(40)))
+
+        # Direct _load from BytesIO and raw bytes
+        stream_qf = QuotientFilter(quotient=3)
+        stream_qf._load(BytesIO(bytes(qf)))
+        self.assertEqual(stream_qf.get_hashes(), qf.get_hashes())
+        bytes_qf = QuotientFilter(quotient=3)
+        bytes_qf._load(bytes(qf))
+        self.assertEqual(bytes_qf.get_hashes(), qf.get_hashes())
+
+    def test_qf_load_invalid_inputs(self):
+        """Test that missing, empty, or corrupted QuotientFilter streams raise InitializationError"""
+        self.assertRaises(InitializationError, QuotientFilter, filepath="does-not-exist-qf.bin")
+        self.assertRaises(InitializationError, QuotientFilter, filepath=os.getcwd())
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".qf", delete=DELETE_TEMP_FILES) as tmp:
+            self.assertRaises(InitializationError, QuotientFilter, filepath=tmp.name)
+
+        qf = QuotientFilter(quotient=6)
+        qf.add("alpha")
+        raw = bytes(qf)
+        cqf = CountingQuotientFilter(quotient=6)
+        cqf.add("alpha")
+
+        header_size = Struct("<4sB").size
+        footer = Struct("<BQd")
+        footer_size = footer.size
+        body = raw[header_size:-footer_size]
+        bit_bytes = qf.size // 8
+
+        # Wrong header / truncated / cross-format
+        for bad in (
+            b"",
+            b"short",
+            b"XQFL" + raw[4:],
+            raw[:4] + b"\x02" + raw[5:],
+            bytes(cqf),
+        ):
+            self.assertRaises(InitializationError, QuotientFilter.frombytes, bad)
+
+        # Invalid footer fields (quotient, max_load_factor)
+        for bad_footer in (
+            footer.pack(2, 1, 0.85),
+            footer.pack(32, 1, 0.85),
+            footer.pack(6, 1, 0.0),
+            footer.pack(6, 1, 1.5),
+            footer.pack(6, 1, float("nan")),
+        ):
+            self.assertRaises(InitializationError, QuotientFilter.frombytes, raw[:header_size] + body + bad_footer)
+
+        # Payload length mismatch
+        self.assertRaises(
+            InitializationError,
+            QuotientFilter.frombytes,
+            raw[:header_size] + body[:-1] + raw[-footer_size:],
+        )
+
+        # Invalid metadata bits (continuation=1 with shifted=0)
+        bad_meta = bytearray(body)
+        bad_meta[bit_bytes] |= 1  # cont[0] = 1
+        bad_meta[2 * bit_bytes] &= ~1  # shift[0] = 0
+        self.assertRaises(
+            InitializationError,
+            QuotientFilter.frombytes,
+            raw[:header_size] + bytes(bad_meta) + raw[-footer_size:],
+        )
+
+        # Mismatched element count
+        self.assertRaises(
+            InitializationError,
+            QuotientFilter.frombytes,
+            raw[:header_size] + body + footer.pack(6, 2, 0.85),
+        )
+
+        # Out-of-range remainder value (>= 1 << remainder)
+        bad_rem = bytearray(body)
+        rem_offset = 3 * bit_bytes
+        Struct("<I").pack_into(bad_rem, rem_offset, 1 << qf.remainder)
+        self.assertRaises(
+            InitializationError,
+            QuotientFilter.frombytes,
+            raw[:header_size] + bytes(bad_rem) + raw[-footer_size:],
+        )
