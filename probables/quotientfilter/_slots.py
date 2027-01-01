@@ -309,7 +309,18 @@ class Slots:
         if self.occupied(quot):
             old_quotients.append(quot)
 
-        while True:  # lay the runs out; a run that grows can reach the next cluster, which then moves too
+        end, old_end = self._lay_out(start, old_end, runs)
+        self._write(quot, prev_end, start, max(old_end, end), old_quotients=old_quotients, runs=runs)
+
+    def _lay_out(self, start: int, old_end: int, runs: list[list]) -> tuple[int, int]:
+        """Where the runs end when laid out from `start`; a run that grows can reach the next cluster, whose runs are
+        then added to `runs` and move too
+
+        Returns:
+            tuple: The end of the new runs, and of the old slots they replace
+        Raises:
+            QuotientFilterError: When the runs would reach past the last slot"""
+        while True:
             end = start
             for q, vals in runs:
                 end = max(end, q) + len(vals)
@@ -319,10 +330,8 @@ class Slots:
             while nxt < end and self._unused_after(nxt) == 0:
                 nxt += 1
             if nxt >= end:
-                break
+                return end, old_end
             old_end = self._collect(nxt, runs[-1][0] + 1, runs)
-
-        self._write(quot, prev_end, start, max(old_end, end), old_quotients, runs)
 
     def insert(self, quot: int, value: int) -> bool:
         """Add `value` to the run of the quotient, in order, unless it is there already. As in the reference
@@ -333,7 +342,7 @@ class Slots:
             bool: Whether it was added (False if it was there already)
         Raises:
             QuotientFilterError: When the runs would reach past the last slot, or an offset past 16 bits"""
-        get, set_, run = self._get, self._set, self._run
+        get, run = self._get, self._run
         pos = self.run_start(quot)
         new_run = not self.occupied(quot)
         end = -1
@@ -349,28 +358,14 @@ class Slots:
         off, moved_blocks = self._off, range((quot >> 6) + 1, (unused >> 6) + 1)
         if any(off[block] == _MAX_OFFSET for block in moved_blocks):
             raise QuotientFilterError("Unable to insert the element; a cluster would be too long")
-        if unused - pos > _SPAN_MIN:
-            self._set_span(pos, [value, *self._get_span(pos, unused)])
-        else:
-            for i in range(unused, pos, -1):
-                set_(i, get(i - 1))
-            set_(pos, value)
-
-        bottom, top = pos >> 6, unused >> 6
-        for block in range(top, bottom - 1, -1):  # the run end bits from pos to unused - 1 move up one
-            lo = pos - 64 * block if block == bottom else 0
-            hi = unused - 64 * block if block == top else 64
-            word = run[block]
-            moved = (word & _low_bits(hi) & ~_low_bits(lo)) << 1
-            kept = word & ~(_low_bits(hi + 1) & ~_low_bits(lo))
-            carry = run[block - 1] >> 63 if block > bottom else 0  # the last bit of the block below, not yet moved
-            run[block] = (kept | moved | carry) & _M64
+        self._shift_up(pos, unused, value)
+        self._run_ends_up(pos, unused)
         if new_run or pos > end:  # pos ends the run: a new run of one slot, or a new last slot
-            run[bottom] |= 1 << (pos & 63)
+            run[pos >> 6] |= 1 << (pos & 63)
             if not new_run:
                 run[end >> 6] &= ~(1 << (end & 63)) & _M64
         else:  # inside the run, whose end moved up with the shift
-            run[bottom] &= ~(1 << (pos & 63)) & _M64
+            run[pos >> 6] &= ~(1 << (pos & 63)) & _M64
         self._occ[quot >> 6] |= 1 << (quot & 63)
         for block in moved_blocks:
             off[block] += 1
@@ -381,7 +376,7 @@ class Slots:
         slots after it move down one with their run ends, up to the next unused slot or the next run in its home slot
         (a run never moves below its quotient); each block whose earlier runs end in the moved slots has one fewer
         slot taken by them"""
-        get, set_, run = self._get, self._set, self._run
+        get = self._get
         first, end = self.run_start(quot), self.run_end(quot)
         pos = first
         while get(pos) != value:
@@ -391,15 +386,65 @@ class Slots:
             if q == start:  # in its home slot: it and the runs after it stay
                 stop = start
                 break
+        self._shift_down(pos, stop)
+        self._run_ends_down(pos, stop)
+        if first == end:  # the run is gone
+            self._occ[quot >> 6] &= ~(1 << (quot & 63)) & _M64
+        elif pos == end:  # its last slot is gone: the one before it ends the run
+            self._run[(pos - 1) >> 6] |= 1 << ((pos - 1) & 63)
+        off = self._off
+        for block in range((quot >> 6) + 1, ((stop - 1) >> 6) + 1):
+            offset = off[block]
+            if offset and 64 * block + offset - 1 >= pos:
+                off[block] = offset - 1
+
+    def _put(self, start: int, values: list[int]) -> None:
+        """Write the remainders of the slots from `start`; a few one at a time, more at once"""
+        if len(values) > _SPAN_MIN:
+            self._set_span(start, values)
+        else:
+            set_ = self._set
+            for i, value in enumerate(values, start):
+                set_(i, value)
+
+    def _shift_up(self, pos: int, unused: int, value: int) -> None:
+        """Move the remainders from `pos` to `unused - 1` up one slot and put `value` at `pos`"""
+        if unused - pos > _SPAN_MIN:
+            self._set_span(pos, [value, *self._get_span(pos, unused)])
+            return
+        get, set_ = self._get, self._set
+        for i in range(unused, pos, -1):
+            set_(i, get(i - 1))
+        set_(pos, value)
+
+    def _shift_down(self, pos: int, stop: int) -> None:
+        """Move the remainders from `pos + 1` to `stop - 1` down one slot, clearing the slot at `stop - 1`"""
         if stop - pos > _SPAN_MIN:
             self._set_span(pos, [*self._get_span(pos + 1, stop), 0])
-        else:
-            for i in range(pos, stop - 1):
-                set_(i, get(i + 1))
-            set_(stop - 1, 0)
+            return
+        get, set_ = self._get, self._set
+        for i in range(pos, stop - 1):
+            set_(i, get(i + 1))
+        set_(stop - 1, 0)
 
+    def _run_ends_up(self, pos: int, unused: int) -> None:
+        """Move the run end bits from `pos` to `unused - 1` up one (the bit at `unused` is clear)"""
+        run = self._run
+        bottom, top = pos >> 6, unused >> 6
+        for block in range(top, bottom - 1, -1):
+            lo = pos - 64 * block if block == bottom else 0
+            hi = unused - 64 * block if block == top else 64
+            word = run[block]
+            moved = (word & _low_bits(hi) & ~_low_bits(lo)) << 1
+            kept = word & ~(_low_bits(hi + 1) & ~_low_bits(lo))
+            carry = run[block - 1] >> 63 if block > bottom else 0  # the last bit of the block below, not yet moved
+            run[block] = (kept | moved | carry) & _M64
+
+    def _run_ends_down(self, pos: int, stop: int) -> None:
+        """Move the run end bits from `pos + 1` to `stop - 1` down one, clearing the bit at `stop - 1`"""
+        run = self._run
         bottom, top = pos >> 6, (stop - 1) >> 6
-        for block in range(bottom, top + 1):  # the run end bits from pos + 1 to stop - 1 move down one
+        for block in range(bottom, top + 1):
             lo = pos - 64 * block if block == bottom else 0
             hi = stop - 64 * block if block == top else 64
             word = run[block]
@@ -407,15 +452,6 @@ class Slots:
             moved = (word >> 1) & _low_bits(hi - 1) & ~_low_bits(lo)
             carry = (run[block + 1] & 1) << 63 if block < top else 0  # the first bit of the block above, not yet moved
             run[block] = (word & ~region) | moved | carry
-        if first == end:  # the run is gone
-            self._occ[quot >> 6] &= ~(1 << (quot & 63)) & _M64
-        elif pos == end:  # its last slot is gone: the one before it ends the run
-            run[(pos - 1) >> 6] |= 1 << ((pos - 1) & 63)
-        off = self._off
-        for block in range((quot >> 6) + 1, top + 1):
-            offset = off[block]
-            if offset and 64 * block + offset - 1 >= pos:
-                off[block] = offset - 1
 
     def fill(self, runs: list[list]) -> None:
         """Lay out the runs, [quotient, remainders] in increasing quotient order, in empty slots; one pass, where
@@ -429,24 +465,53 @@ class Slots:
         if end > self.nslots:
             raise QuotientFilterError("Unable to insert the elements; the runs reach past the last slot")
         if runs:
-            self._write(0, -1, 0, end, [], runs)
+            self._write(0, -1, 0, end, old_quotients=[], runs=runs)
 
     def _write(
-        self, quot: int, prev_end: int, start: int, stop: int, old_quotients: list[int], runs: list[list]
+        self, quot: int, prev_end: int, start: int, stop: int, *, old_quotients: list[int], runs: list[list]
     ) -> None:
         """Clear the slots from `start` to `stop` and the old quotients' bits, write the runs from `start`, and
         update the offsets of the blocks after the block of `quot` (its first changed run) up to `stop`
 
         Raises:
             QuotientFilterError: When an offset would not fit in 16 bits; nothing is changed"""
+        offsets = self._new_offsets(quot, prev_end, start, stop, runs)
+        occ, run = self._occ, self._run
+        for q in old_quotients:
+            occ[q >> 6] &= ~(1 << (q & 63)) & _M64
+        self._clear_run_ends(start, stop)
+        span = [0] * (stop - start)  # the new remainders of the slots from start to stop
+        pos = start
+        for q, vals in runs:
+            pos = max(pos, q)
+            span[pos - start : pos - start + len(vals)] = vals
+            pos += len(vals)
+            occ[q >> 6] |= 1 << (q & 63)
+            run[(pos - 1) >> 6] |= 1 << ((pos - 1) & 63)
+        self._put(start, span)
+        self._off[(quot >> 6) + 1 : (quot >> 6) + 1 + len(offsets)] = array("H", offsets)
+
+    def _clear_run_ends(self, start: int, stop: int) -> None:
+        """Clear the run end bits from `start` to `stop - 1`"""
+        run = self._run
+        for block in range(start >> 6, ((stop - 1) >> 6) + 1):
+            lo = max(start - 64 * block, 0)
+            hi = min(stop - 64 * block, 64)
+            run[block] &= ~(_low_bits(hi) & ~_low_bits(lo)) & _M64
+
+    @staticmethod
+    def _new_offsets(quot: int, prev_end: int, start: int, stop: int, runs: list[list]) -> list[int]:
+        """The offsets of the blocks after the block of `quot` up to `stop` once the runs are laid out from `start`.
+        The offset of a block is the slots at its start taken by runs of quotients before it; for these blocks, the
+        last earlier run is one of the new runs or the one ending at `prev_end`
+
+        Raises:
+            QuotientFilterError: When an offset would not fit in 16 bits"""
         pos = start
         ends: list[tuple[int, int]] = []  # (quotient, last slot) of each run, in order
         for q, vals in runs:
             pos = max(pos, q) + len(vals)
             ends.append((q, pos - 1))
-
-        # the offset of a block: the slots at its start taken by runs of quotients before it. Only blocks after the
-        # block of `quot` can change; for those, the last earlier run is one of the new runs or the one before them
         offsets = []
         idx = 0
         last_end = prev_end
@@ -458,29 +523,7 @@ class Slots:
             offsets.append(max(last_end - first_slot + 1, 0))
         if offsets and max(offsets) > _MAX_OFFSET:
             raise QuotientFilterError("Unable to change the run; a cluster would be too long")
-
-        occ, run = self._occ, self._run
-        for q in old_quotients:
-            occ[q >> 6] &= ~(1 << (q & 63)) & _M64
-        for block in range(start >> 6, ((stop - 1) >> 6) + 1):  # clear the run ends in the span
-            lo = max(start - 64 * block, 0)
-            hi = min(stop - 64 * block, 64)
-            run[block] &= ~(_low_bits(hi) & ~_low_bits(lo)) & _M64
-
-        span = [0] * (stop - start)  # the new remainders of the slots from start to stop, written at once
-        pos = start
-        for q, vals in runs:
-            pos = max(pos, q)
-            span[pos - start : pos - start + len(vals)] = vals
-            pos += len(vals)
-            occ[q >> 6] |= 1 << (q & 63)
-            run[(pos - 1) >> 6] |= 1 << ((pos - 1) & 63)
-        if len(span) > _SPAN_MIN:
-            self._set_span(start, span)
-        else:
-            for i, value in enumerate(span, start):
-                self._set(i, value)
-        self._off[(quot >> 6) + 1 : (quot >> 6) + 1 + len(offsets)] = array("H", offsets)
+        return offsets
 
     def clear(self) -> None:
         """Remove every run"""

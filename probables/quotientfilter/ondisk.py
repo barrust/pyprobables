@@ -31,7 +31,7 @@ class _Closed:
         raise ValueError(f"{self._name}: the filter is closed")
 
 
-class _OnDisk:
+class _OnDiskMixin:
     """The file handling shared by the on-disk quotient filters
 
     The slots of the filter are a view of the memory-mapped file after its header. A change to the elements updates
@@ -40,17 +40,24 @@ class _OnDisk:
 
     __slots__ = ()
 
-    def _open(self, parent, filepath, quotient, auto_expand, hash_function) -> None:
+    def __init__(
+        self,
+        filepath: str | Path,
+        quotient: int = 20,
+        *,
+        auto_expand: bool = True,
+        hash_function: SimpleHashT | None = None,
+    ):
         """Load the filter in a non-empty file (never overwriting it), or create a new one there"""
         if sys.byteorder != "little":  # pragma: no cover - the file is little-endian
             raise NotSupportedError(f"{self.__class__.__name__}: needs a little-endian machine")
         self._filepath = resolve_path(filepath)
-        self._file = self._map = self._mapped = None
+        self._map = self._mapped = None
         if is_valid_file(self._filepath) and os.path.getsize(self._filepath) > 0:
-            parent.__init__(self, filepath=self._filepath, hash_function=hash_function)
+            super().__init__(filepath=self._filepath, hash_function=hash_function)
             self._map_file()
         else:
-            parent.__init__(self, quotient, auto_expand=auto_expand, hash_function=hash_function)
+            super().__init__(quotient, auto_expand=auto_expand, hash_function=hash_function)
             self._rewrite()
 
     def __del__(self) -> None:
@@ -110,25 +117,22 @@ class _OnDisk:
         self._map_file()
 
     def _map_file(self) -> None:
-        """Map the file and use its slots"""
-        self._file = open(self._filepath, "r+b")  # noqa: SIM115
-        self._map = mmap(self._file.fileno(), 0)
+        """Map the file and use its slots; the mapping keeps its own handle to the file"""
+        with open(self._filepath, "r+b") as filepointer:
+            self._map = mmap(filepointer.fileno(), 0)
         self._mapped = Slots(self._q, self._r, memoryview(self._map)[_HEADER.size :])
         self._slots = self._mapped
 
     def _unmap(self) -> None:
-        """Release the mapping (the views of it first) and the file"""
+        """Release the mapping (the views of it first)"""
         self._mapped = None  # the slots must not hold views of the mapping when it closes
         if self._map is not None:
             self._map.flush()
             self._map.close()
             self._map = None
-        if self._file is not None:
-            self._file.close()
-            self._file = None
 
 
-class QuotientFilterOnDisk(_OnDisk, QuotientFilter):
+class QuotientFilterOnDisk(_OnDiskMixin, QuotientFilter):
     """A quotient filter kept in a file, which is changed in place
 
     Args:
@@ -146,20 +150,10 @@ class QuotientFilterOnDisk(_OnDisk, QuotientFilter):
     Note:
         The file is the same as `QuotientFilter.export()` writes, so either class can load it"""
 
-    __slots__ = ("_filepath", "_file", "_map", "_mapped")
-
-    def __init__(
-        self,
-        filepath: str | Path,
-        quotient: int = 20,
-        *,
-        auto_expand: bool = True,
-        hash_function: SimpleHashT | None = None,
-    ):
-        self._open(QuotientFilter, filepath, quotient, auto_expand, hash_function)
+    __slots__ = ("_filepath", "_map", "_mapped")
 
 
-class CountingQuotientFilterOnDisk(_OnDisk, CountingQuotientFilter):
+class CountingQuotientFilterOnDisk(_OnDiskMixin, CountingQuotientFilter):
     """A counting quotient filter kept in a file, which is changed in place
 
     Args:
@@ -177,14 +171,4 @@ class CountingQuotientFilterOnDisk(_OnDisk, CountingQuotientFilter):
     Note:
         The file is the same as `CountingQuotientFilter.export()` writes, so either class can load it"""
 
-    __slots__ = ("_filepath", "_file", "_map", "_mapped")
-
-    def __init__(
-        self,
-        filepath: str | Path,
-        quotient: int = 20,
-        *,
-        auto_expand: bool = True,
-        hash_function: SimpleHashT | None = None,
-    ):
-        self._open(CountingQuotientFilter, filepath, quotient, auto_expand, hash_function)
+    __slots__ = ("_filepath", "_map", "_mapped")
