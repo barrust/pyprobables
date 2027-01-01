@@ -39,6 +39,7 @@
 * `QuotientFilter` and `CountingQuotientFilter`
   * Use the rank-and-select layout of the counting quotient filter paper (Pandey et al., SIGMOD 2017): each slot takes its remainder plus 2.25 bits, packed (14.4 bits per slot at a quotient of 20, against 19 before); checks are 10% to 30% faster, removes 20% to 40% faster, and resizes 20% to 60% faster; adds are up to 13% faster, except `QuotientFilter` adds at a quotient of 20, about 5% slower
   * Add `export()`, `frombytes()`, `bytes()` and the `filepath` argument; the export is a 40-byte header followed by the slots, the same bytes on every platform
+  * Add `QuotientFilterOnDisk` and `CountingQuotientFilterOnDisk`, which keep the filter in an exported file, memory-mapped and changed in place; either the on-disk or the in-memory class can load the file. A closed on-disk filter raises `ValueError` when used
 * `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
 
 ### Version 0.7.4

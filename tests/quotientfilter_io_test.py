@@ -1,4 +1,4 @@
-"""Unittest for exporting and importing the quotient filters, and their storage"""
+"""Unittest for exporting, importing, and the on-disk versions of the quotient filters"""
 
 import os
 import random
@@ -13,8 +13,13 @@ this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
-from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
-from probables.exceptions import InitializationError, QuotientFilterError  # noqa: E402
+from probables import (  # noqa: E402
+    CountingQuotientFilter,
+    CountingQuotientFilterOnDisk,
+    QuotientFilter,
+    QuotientFilterOnDisk,
+)
+from probables.exceptions import InitializationError, NotSupportedError, QuotientFilterError  # noqa: E402
 from probables.quotientfilter._slots import Slots, layout  # noqa: E402
 from tests.utilities import NamedTemporaryFile  # noqa: E402
 
@@ -267,3 +272,95 @@ class TestRandomOperations(unittest.TestCase):
         self.assertEqual(cqf.get_hashes(), sorted(expected.items()))
         self.assertEqual(cqf.elements_added, sum(expected.values()))
         self.assertTrue(cqf.validate_metadata())
+
+
+class TestOnDisk(unittest.TestCase):
+    """The on-disk quotient filters"""
+
+    PAIRS = ((QuotientFilterOnDisk, QuotientFilter), (CountingQuotientFilterOnDisk, CountingQuotientFilter))
+
+    def test_create_close_reopen(self):
+        """a new file holds the filter in the export format; reopening it, with either class, loads it"""
+        for ondisk_cls, memory_cls in self.PAIRS:
+            with self.subTest(cls=ondisk_cls.__name__), NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as fobj:
+                with ondisk_cls(fobj.name, 8) as flt:
+                    for i in range(150):
+                        flt.add(str(i))
+                    self.assertEqual(flt.filepath, Path(fobj.name).resolve())
+                expected = build(memory_cls, n=150, quotient=8) if memory_cls is QuotientFilter else None
+                if expected is None:
+                    expected = memory_cls(8)
+                    for i in range(150):
+                        expected.add(str(i))
+                self.assertEqual(Path(fobj.name).read_bytes(), bytes(expected))
+                with ondisk_cls(fobj.name, 20) as again:  # the quotient of an existing file is not changed
+                    same(self, expected, again)
+                same(self, expected, memory_cls(filepath=fobj.name))
+
+    def test_changes_are_written_through(self):
+        """adds, removes, and clear change the file in place"""
+        for ondisk_cls, memory_cls in self.PAIRS:
+            with self.subTest(cls=ondisk_cls.__name__), NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as fobj:
+                with ondisk_cls(fobj.name, 8) as flt:
+                    for i in range(40):
+                        flt.add(str(i))
+                    flt.remove("3")
+                    flt.export(fobj.name)  # its own file: nothing to write
+                self.assertFalse(memory_cls(filepath=fobj.name).check("3"))
+                self.assertTrue(memory_cls(filepath=fobj.name).check("4"))
+                with ondisk_cls(fobj.name) as flt:
+                    flt.clear()
+                self.assertEqual(memory_cls(filepath=fobj.name).elements_added, 0)
+
+    def test_expanding_rewrites_the_file(self):
+        """expanding makes the file bigger; it reloads with the new quotient"""
+        for ondisk_cls, memory_cls in self.PAIRS:
+            with self.subTest(cls=ondisk_cls.__name__), NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as fobj:
+                with ondisk_cls(fobj.name, 4) as flt:
+                    for i in range(100):
+                        flt.add(str(i))
+                    quotient = flt.quotient
+                self.assertGreater(quotient, 4)
+                self.assertEqual(os.path.getsize(fobj.name), HEADER.size + layout(quotient, 32 - quotient)[1])
+                loaded = memory_cls(filepath=fobj.name)
+                self.assertEqual(loaded.quotient, quotient)
+                self.assertTrue(all(loaded.check(str(i)) for i in range(100)))
+
+    def test_export_and_close(self):
+        """export writes another file or a stream; a closed filter cannot be used"""
+        for ondisk_cls, memory_cls in self.PAIRS:
+            with (
+                self.subTest(cls=ondisk_cls.__name__),
+                NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as fobj,
+                NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as other,
+            ):
+                flt = ondisk_cls(fobj.name, 8)
+                flt.add("a")
+                flt.export(other.name)
+                with BytesIO() as stream:
+                    flt.export(stream)
+                    self.assertEqual(stream.getvalue(), Path(other.name).read_bytes())
+                flt.close()
+                flt.close()  # closing twice is fine
+                saved = Path(fobj.name).read_bytes()
+                for use in (
+                    lambda f=flt: f.check("a"),
+                    lambda f=flt: f.add("b"),
+                    lambda f=flt: f.remove("a"),
+                    lambda f=flt: f.get_hashes(),
+                    lambda f=flt: bytes(f),
+                    lambda f=flt, path=fobj.name: f.export(path),
+                    lambda f=flt, path=other.name: f.export(path),
+                ):
+                    self.assertRaises(ValueError, use)
+                self.assertEqual(Path(fobj.name).read_bytes(), saved)
+                self.assertTrue(memory_cls(filepath=fobj.name).check("a"))
+                self.assertTrue(memory_cls(filepath=other.name).check("a"))
+                self.assertRaises(NotSupportedError, lambda cls=ondisk_cls: cls.frombytes(b""))
+
+    def test_invalid_file(self):
+        """an existing file that is not a valid export raises InitializationError"""
+        for ondisk_cls, _ in self.PAIRS:
+            with self.subTest(cls=ondisk_cls.__name__), NamedTemporaryFile(dir=os.getcwd(), suffix=".qf") as fobj:
+                Path(fobj.name).write_bytes(b"not a quotient filter")
+                self.assertRaises(InitializationError, lambda cls=ondisk_cls, path=fobj.name: cls(path))

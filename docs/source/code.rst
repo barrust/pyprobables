@@ -201,7 +201,8 @@ A few things to keep in mind:
   in an export. Runs that reach past the last slot continue into a few extra slots
   instead of wrapping around to the start.
 * ``export()`` writes the filter to a file or file object, and ``filepath=`` or
-  ``frombytes()`` loads it.
+  ``frombytes()`` loads it; ``QuotientFilterOnDisk`` and
+  ``CountingQuotientFilterOnDisk`` keep a filter in such a file and change it in place.
 
 `Further Reading <https://en.wikipedia.org/wiki/Quotient_filter>`__
 
@@ -210,6 +211,14 @@ QuotientFilter
 
 .. autoclass:: probables.QuotientFilter
     :members:
+
+QuotientFilterOnDisk
++++++++++++++++++++++++++++++++
+
+.. autoclass:: probables.QuotientFilterOnDisk
+    :members:
+
+For more information of all methods and properties, see `QuotientFilter`_.
 
 CountingQuotientFilter
 +++++++++++++++++++++++++++++++
@@ -228,6 +237,14 @@ slots holding remainders or counts.
 
 .. autoclass:: probables.CountingQuotientFilter
     :members:
+
+CountingQuotientFilterOnDisk
++++++++++++++++++++++++++++++++
+
+.. autoclass:: probables.CountingQuotientFilterOnDisk
+    :members:
+
+For more information of all methods and properties, see `CountingQuotientFilter`_.
 
 
 Utilities
