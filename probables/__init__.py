@@ -20,7 +20,12 @@ from probables.exceptions import (
     SimilarityError,
 )
 from probables.hyperloglog import HyperLogLog, HyperLogLogPlusPlus
-from probables.quotientfilter import CountingQuotientFilter, QuotientFilter
+from probables.quotientfilter import (
+    CountingQuotientFilter,
+    CountingQuotientFilterOnDisk,
+    QuotientFilter,
+    QuotientFilterOnDisk,
+)
 from probables.utilities import Bitarray
 
 __author__ = "Tyler Barrus"
@@ -54,6 +59,8 @@ __all__ = [
     "RotatingBloomFilterError",
     "QuotientFilter",
     "CountingQuotientFilter",
+    "QuotientFilterOnDisk",
+    "CountingQuotientFilterOnDisk",
     "Bitarray",
     "SimilarityError",
     "CountMinSketchError",

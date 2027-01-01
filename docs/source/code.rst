@@ -194,6 +194,15 @@ A few things to keep in mind:
   with the same 32-bit hash, which then becomes a false negative; the chance of
   this is about ``elements_added / 2**32``.
 * The largest filter has a quotient of 31 (2**31 slots).
+* Both quotient filters use the rank-and-select layout of Pandey, Bender,
+  Johnson, and Patro,
+  `A General-Purpose Counting Filter: Making Every Bit Count <https://doi.org/10.1145/3035918.3035963>`__
+  (SIGMOD 2017): each slot takes its remainder plus about 2.25 bits, in memory and
+  in an export. Runs that reach past the last slot continue into a few extra slots
+  instead of wrapping around to the start.
+* ``export()`` writes the filter to a file or file object, and ``filepath=`` or
+  ``frombytes()`` loads it; ``QuotientFilterOnDisk`` and
+  ``CountingQuotientFilterOnDisk`` keep a filter in such a file and change it in place.
 
 `Further Reading <https://en.wikipedia.org/wiki/Quotient_filter>`__
 
@@ -203,6 +212,14 @@ QuotientFilter
 .. autoclass:: probables.QuotientFilter
     :members:
 
+QuotientFilterOnDisk
++++++++++++++++++++++++++++++++
+
+.. autoclass:: probables.QuotientFilterOnDisk
+    :members:
+
+For more information of all methods and properties, see `QuotientFilter`_.
+
 CountingQuotientFilter
 +++++++++++++++++++++++++++++++
 
@@ -210,9 +227,8 @@ A counting quotient filter counts how many times each element was added, and
 removing an element subtracts from its count, so elements that share a hash do
 not remove each other. Each count is stored in the remainder slots after its
 element, so a large count takes a few slots rather than one per copy. It follows
-the counting quotient filter of Pandey, Bender, Johnson, and Patro,
-`A General-Purpose Counting Filter: Making Every Bit Count <https://doi.org/10.1145/3035918.3035963>`__
-(SIGMOD 2017), and its `reference implementation <https://github.com/saltsystemslab/cqf>`__.
+the counting quotient filter of the same paper, and its
+`reference implementation <https://github.com/saltsystemslab/cqf>`__.
 
 Like the quotient filter, it uses the lower 32 bits of the hash, so elements
 with the same 32-bit hash share a count. The largest filter has a quotient of 30,
@@ -221,6 +237,14 @@ slots holding remainders or counts.
 
 .. autoclass:: probables.CountingQuotientFilter
     :members:
+
+CountingQuotientFilterOnDisk
++++++++++++++++++++++++++++++++
+
+.. autoclass:: probables.CountingQuotientFilterOnDisk
+    :members:
+
+For more information of all methods and properties, see `CountingQuotientFilter`_.
 
 
 Utilities

@@ -2,7 +2,6 @@
 """Unittest class"""
 
 import itertools
-import os
 import random
 import sys
 import unittest
@@ -15,9 +14,17 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
 from probables.hashes import fnv_1a, hll_hash64  # noqa: E402
-from tests.utilities import NamedTemporaryFile  # noqa: E402
 
-DELETE_TEMP_FILES = True
+
+def longest_cluster(qf):
+    """The length of the longest stretch of slots in use"""
+    longest = length = 0
+    prev = -2
+    for _, first, last in qf._slots.runs():
+        length = length + last - first + 1 if first == prev + 1 else last - first + 1
+        longest = max(longest, length)
+        prev = last
+    return longest
 
 
 class TestQuotientFilter(unittest.TestCase):
@@ -27,7 +34,6 @@ class TestQuotientFilter(unittest.TestCase):
         "test initializing a blank quotient filter"
         qf = QuotientFilter()
 
-        self.assertEqual(qf.bits_per_elm, 16)
         self.assertEqual(qf.quotient, 20)
         self.assertEqual(qf.remainder, 12)
         self.assertEqual(qf.elements_added, 0)
@@ -35,7 +41,6 @@ class TestQuotientFilter(unittest.TestCase):
 
         qf = QuotientFilter(quotient=8)
 
-        self.assertEqual(qf.bits_per_elm, 32)
         self.assertEqual(qf.quotient, 8)
         self.assertEqual(qf.remainder, 24)
         self.assertEqual(qf.elements_added, 0)
@@ -44,7 +49,6 @@ class TestQuotientFilter(unittest.TestCase):
 
         qf = QuotientFilter(quotient=24, auto_expand=False)
 
-        self.assertEqual(qf.bits_per_elm, 8)
         self.assertEqual(qf.quotient, 24)
         self.assertEqual(qf.remainder, 8)
         self.assertEqual(qf.elements_added, 0)
@@ -120,11 +124,7 @@ class TestQuotientFilter(unittest.TestCase):
         qf = QuotientFilter(quotient=12, auto_expand=False, hash_function=fnv_1a)
         for i in range(2500):
             qf.add(str(i))
-        longest = run = 0
-        for i in range(qf.size):
-            run = 0 if qf._is_empty_element(i) else run + 1
-            longest = max(longest, run)
-        self.assertLess(longest, 200)
+        self.assertLess(longest_cluster(qf), 200)
 
     def test_qf_retrieve_hashes(self):
         """test retrieving hashes back from the quotient filter"""
@@ -149,7 +149,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 200 / qf.size)
         self.assertEqual(qf.quotient, 8)
         self.assertEqual(qf.remainder, 24)
-        self.assertEqual(qf.bits_per_elm, 32)
         self.assertFalse(qf.auto_expand)
 
         self.assertRaises(QuotientFilterError, lambda: qf.resize(7))  # should be too small to fit
@@ -159,7 +158,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 200 / qf.size)
         self.assertEqual(qf.quotient, 17)
         self.assertEqual(qf.remainder, 15)
-        self.assertEqual(qf.bits_per_elm, 16)
         # ensure everything is still accessable
         for i in range(200):
             self.assertTrue(qf.check(str(i)))
@@ -172,7 +170,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 0 / qf.size)
         self.assertEqual(qf.quotient, 8)
         self.assertEqual(qf.remainder, 24)
-        self.assertEqual(qf.bits_per_elm, 32)
         self.assertTrue(qf.auto_expand)
 
         for i in range(220):
@@ -183,7 +180,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 220 / qf.size)
         self.assertEqual(qf.quotient, 9)
         self.assertEqual(qf.remainder, 23)
-        self.assertEqual(qf.bits_per_elm, 32)
 
     def test_qf_auto_resize_changed_max_load_factor(self):
         """test resizing the quotient filter with a different load factor"""
@@ -197,7 +193,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 0 / qf.size)
         self.assertEqual(qf.quotient, 8)
         self.assertEqual(qf.remainder, 24)
-        self.assertEqual(qf.bits_per_elm, 32)
         self.assertTrue(qf.auto_expand)
 
         for i in range(200):
@@ -208,7 +203,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.load_factor, 200 / qf.size)
         self.assertEqual(qf.quotient, 9)
         self.assertEqual(qf.remainder, 23)
-        self.assertEqual(qf.bits_per_elm, 32)
 
     def test_qf_resize_errors(self):
         """test resizing errors"""
@@ -498,23 +492,51 @@ class TestQuotientFilter(unittest.TestCase):
             qf.add(str(i))
         self.assertTrue(qf.validate_metadata())
 
-        empty = next(i for i in range(qf.size) if qf._is_empty_element(i))
-        qf._is_continuation[empty] = 1  # 0-1-0
+        qf._elements_added += 1
         self.assertFalse(qf.validate_metadata())
 
-        qf = QuotientFilter(quotient=8)
-        qf.add("test")
-        cluster_start = next(i for i in range(qf.size) if qf._is_cluster_start(i))
-        qf._is_continuation[cluster_start] = 1  # 1-1-0
-        self.assertFalse(qf.validate_metadata())
+        def corrupted(change):
+            copy = QuotientFilter(quotient=8)
+            for i in range(200):
+                copy.add(str(i))
+            change(copy._slots)
+            return copy.validate_metadata()
 
-    def test_qf_storage_matches_bits_per_elm(self):
-        """each remainder is stored in bits_per_elm bits, not a wider type"""
-        for quotient, bits in ((3, 32), (15, 32), (16, 16), (20, 16), (23, 16), (24, 8)):
-            qf = QuotientFilter(quotient=quotient)
-            self.assertEqual(qf.bits_per_elm, bits)
-            self.assertEqual(qf._filter.itemsize * 8, bits)
-            self.assertGreaterEqual(qf.bits_per_elm, qf.remainder)
+        runs = list(qf._slots.runs())
+        unused = next(i for i in range(256) if not any(first <= i <= last for _, first, last in runs))
+        quot = runs[0][0]
+        long_run = next(first for _, first, last in runs if last > first)
+
+        def set_run_end(s):  # a run end with no run
+            s._run[unused >> 6] |= 1 << (unused & 63)
+
+        def clear_occupied(s):  # a run with no quotient
+            s._occ[quot >> 6] &= ~(1 << (quot & 63)) & ((1 << 64) - 1)
+
+        def bump_offset(s):  # an offset that does not match the runs
+            s._off[1] += 1
+
+        self.assertFalse(corrupted(set_run_end))
+        self.assertFalse(corrupted(clear_occupied))
+        self.assertFalse(corrupted(bump_offset))
+        self.assertFalse(corrupted(lambda s: s._set(unused, 1)))  # an unused slot that is not 0
+        self.assertFalse(corrupted(lambda s: s._set(long_run, (1 << s.remainder) - 1)))  # a run out of order
+        self.assertFalse(corrupted(lambda s: s._occ.__setitem__(s.nblocks - 1, 1)))  # a quotient past the last one
+
+        occupied = {q for q, _, _ in runs}
+        home = next(q for q, first, _ in runs if q == first and q + 1 not in occupied and (q + 1) & 63)
+
+        def move_run_up(s):  # a run that starts before its quotient
+            s._occ[home >> 6] ^= 0b11 << (home & 63)
+
+        self.assertFalse(corrupted(move_run_up))
+
+    def test_qf_storage_is_compact(self):
+        """each slot takes exactly its remainder plus 2.25 bits of metadata, for any quotient"""
+        for quotient in (3, 12, 15, 16, 20, 23, 24):
+            slots = QuotientFilter(quotient=quotient)._slots
+            self.assertEqual(slots.nbytes * 8, slots.nslots * (32 - quotient + 2.25))
+            self.assertGreaterEqual(slots.nslots, 1 << quotient)
 
     def test_qf_hash_uses_lower_32_bits(self):
         """hashes wider than 32 bits, or negative, use their lower 32 bits instead of raising IndexError"""
@@ -554,14 +576,16 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.quotient, 8)
 
     def test_qf_max_load_factor_validation(self):
-        """the max load factor must be greater than 0 and at most 1"""
+        """the max load factor must be from 0.1 to 1"""
         qf = QuotientFilter(quotient=8)
-        for val in (0, -0.5, 1.01, 2):
+        for val in (0, -0.5, 0.05, 0.0999, 1.01, 2, float("nan")):
             with self.assertRaises(QuotientFilterError):
                 qf.max_load_factor = val
         self.assertEqual(qf.max_load_factor, 0.85)
         qf.max_load_factor = 1
         self.assertEqual(qf.max_load_factor, 1.0)
+        qf.max_load_factor = 0.1
+        self.assertEqual(qf.max_load_factor, 0.1)
 
     def test_qf_duplicate_add_does_not_resize(self):
         """adding an element already present does not expand the filter at the load limit"""
@@ -583,8 +607,8 @@ class TestQuotientFilter(unittest.TestCase):
         with self.assertRaisesRegex(QuotientFilterError, "largest size"):
             qf.resize()
 
-    def test_qf_remove_from_full_keeps_storage_type(self):
-        """removing from a full filter resets the remainders without changing their storage"""
+    def test_qf_remove_from_full(self):
+        """removing from a full filter keeps the other elements and a valid layout"""
         qf = QuotientFilter(quotient=3, auto_expand=False)
         hashes = [(i << 29) | i for i in range(8)]
         for _h in hashes:
@@ -592,7 +616,6 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.elements_added, qf.size)
         qf.remove_alt(hashes[3])
         self.assertEqual(sorted(qf.get_hashes()), sorted(hashes[:3] + hashes[4:]))
-        self.assertEqual(qf._filter.itemsize * 8, qf.bits_per_elm)
         self.assertTrue(qf.validate_metadata())
 
     def test_qf_len(self):
@@ -624,7 +647,7 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.quotient, quotient)
         self.assertEqual(qf.max_load_factor, 0.9)
         self.assertTrue(qf.auto_expand)
-        self.assertTrue(all(qf._is_empty_element(i) and qf._filter[i] == 0 for i in range(qf.size)))
+        self.assertEqual(bytes(qf._slots.buffer), bytes(qf._slots.nbytes))
 
         for i in range(10):
             qf.add(str(i))
@@ -637,42 +660,3 @@ class TestQuotientFilter(unittest.TestCase):
         qf = QuotientFilter(quotient=8)
         self.assertFalse(hasattr(qf, "num_elements"))
         self.assertEqual(256, qf.size)
-
-    def test_quotient_filter_print_empty(self):
-        """Test printing the data of a quotient filter in a manner to be read through"""
-        qf = QuotientFilter(quotient=7)
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES) as tmp:
-            with open(tmp.name, "w") as fobj:
-                qf.print(file=fobj)
-
-            with open(tmp.name) as fobj:
-                data = fobj.readlines()
-        data = [x.strip() for x in data]
-        self.assertEqual(data[0], "idx\t--\tO-C-S\tStatus")
-        for i in range(2, len(data)):
-            self.assertEqual(data[i], f"{i - 2}\t--\t0-0-0\tEmpty")
-
-    def test_quotient_filter_print(self):
-        """Test printing the data of a quotient filter in a manner to be read through not empty"""
-        qf = QuotientFilter(quotient=7)
-        # place entries by quotient (high bits) so the layout does not depend on the hash function
-        for quotient, remainder in ((20, 1), (21, 1), (8, 1), (8, 2), (9, 3), (112, 1), (112, 2), (113, 3)):
-            qf.add_alt((quotient << qf.remainder) | remainder)
-
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".txt", delete=DELETE_TEMP_FILES) as tmp:
-            with open(tmp.name, "w") as fobj:
-                qf.print(file=fobj)
-
-            with open(tmp.name) as fobj:
-                data = fobj.readlines()
-        data = [x.strip() for x in data]
-        self.assertEqual(data[0], "idx\t--\tO-C-S\tStatus")
-        self.assertEqual(data[22], "20\t--\t1-0-0\tCluster Start")
-        self.assertEqual(data[23], "21\t--\t1-0-0\tCluster Start")
-
-        self.assertEqual(data[114], "112\t--\t1-0-0\tCluster Start")
-        self.assertEqual(data[115], "113\t--\t1-1-1\tContinuation")
-        self.assertEqual(data[116], "114\t--\t0-0-1\tRun Start")
-        self.assertEqual(data[10], "8\t--\t1-0-0\tCluster Start")
-        self.assertEqual(data[11], "9\t--\t1-1-1\tContinuation")
-        self.assertEqual(data[12], "10\t--\t0-0-1\tRun Start")

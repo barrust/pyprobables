@@ -418,6 +418,24 @@ Query the Quotient Filter
     >>>     print(qf.check(word))  # prints: True, True, True, True, False
 
 
+Export and Import a Quotient Filter
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code:: python3
+
+    >>> qf.export('war_and_peace.qf')
+    >>> qf2 = QuotientFilter(filepath='war_and_peace.qf')
+    >>> print(qf2.check('fleches'))  # prints True
+
+``QuotientFilterOnDisk`` keeps the filter in that file instead of in memory,
+changing it in place; either class can load the file.
+
+.. code:: python3
+
+    >>> from probables import QuotientFilterOnDisk
+    >>> with QuotientFilterOnDisk('war_and_peace.qf') as qf3:
+    >>>     qf3.add('borodino')
+
+
 Counting Quotient Filters
 -------------------------
 

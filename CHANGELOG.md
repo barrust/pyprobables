@@ -17,6 +17,8 @@
 * `QuotientFilter` and `CountingQuotientFilter` mix the hash before using its lower 32 bits, and default to the 64 bit `fnv_1a` (was `fnv_1a_32`). The lower bits of a 64 bit hash such as `fnv_1a` made long clusters (1,771 slots for 2,500 elements in 4,096 slots, against 56 now) and slowed every operation. `get_hashes()` values change; `*_alt` methods take the mixed value, the one `get_hashes()` returns Use the new `key_hash(key)` to get that value for a key
 * The default FNV-1a hashes (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hash text as its UTF-8 bytes instead of its code points, so text and bytes keys agree and filters match the C libraries; ASCII keys hash as before. Filters and sketches that hold non-ASCII text keys must be rebuilt
 
+* `QuotientFilter` and `CountingQuotientFilter`: `print()` and `bits_per_elm` are removed; `get_hashes()` returns the hashes in increasing order; runs that reach past the last slot continue into extra slots instead of wrapping around to the first, and `add()` raises `QuotientFilterError` when those run out, which only hashes crowded at the last quotients can cause
+
 `CuckooFilter` and `CountingCuckooFilter` use a new layout and export format; filters exported by earlier versions raise an `InitializationError` on load and must be rebuilt from the original elements
 
 * `Cuckoo Filter`; see [#154](https://github.com/barrust/pyprobables/issues/154)
@@ -34,6 +36,10 @@
   * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
   * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
   * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports
+* `QuotientFilter` and `CountingQuotientFilter`
+  * Use the rank-and-select layout of the counting quotient filter paper (Pandey et al., SIGMOD 2017): each slot takes its remainder plus 2.25 bits, packed (14.4 bits per slot at a quotient of 20, against 19 before); checks are 10% to 30% faster, removes 20% to 40% faster, and resizes 20% to 60% faster; adds are up to 13% faster, except `QuotientFilter` adds at a quotient of 20, about 5% slower
+  * Add `export()`, `frombytes()`, `bytes()` and the `filepath` argument; the export is a 40-byte header followed by the slots, the same bytes on every platform
+  * Add `QuotientFilterOnDisk` and `CountingQuotientFilterOnDisk`, which keep the filter in an exported file, memory-mapped and changed in place; either the on-disk or the in-memory class can load the file. A closed on-disk filter raises `ValueError` when used
 * `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
 
 ### Version 0.7.4
