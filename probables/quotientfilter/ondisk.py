@@ -19,7 +19,7 @@ from probables.quotientfilter.quotientfilter import _HEADER, QuotientFilter, _ex
 from probables.utilities import BytesLike, is_valid_file, resolve_path
 
 
-class _Closed:
+class _Closed:  # pylint: disable=too-few-public-methods
     """Stands in for the slots of a closed filter: using them raises ValueError, as a closed file does"""
 
     __slots__ = ("_name",)
@@ -31,7 +31,7 @@ class _Closed:
         raise ValueError(f"{self._name}: the filter is closed")
 
 
-class _OnDiskMixin:
+class _OnDiskMixin:  # pylint: disable=assigning-non-slot  # the classes using it declare the slots
     """The file handling shared by the on-disk quotient filters
 
     The slots of the filter are a view of the memory-mapped file after its header. A change to the elements updates
