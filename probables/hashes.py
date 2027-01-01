@@ -26,7 +26,10 @@ def hash_with_depth_bytes(func: HashFuncBytesT | SimpleHashBytesT) -> HashFuncT:
     Returns:
         list(int): 64-bit hashed representation of key
     Note:
-        Arguments shown are as it will be after decorated"""
+        Arguments shown are as it will be after decorated
+    Note:
+        Each hash is the first 8 bytes of a digest read as a little-endian
+        integer, so the results are the same on every platform"""
 
     @wraps(func)
     def hashing_func(key, depth=1):
@@ -35,7 +38,7 @@ def hash_with_depth_bytes(func: HashFuncBytesT | SimpleHashBytesT) -> HashFuncT:
         tmp = key if not isinstance(key, str) else key.encode("utf-8")
         for idx in range(depth):
             tmp = func(tmp, idx)
-            res.append(unpack("Q", tmp[:8])[0])  # turn into 64 bit number
+            res.append(unpack("<Q", tmp[:8])[0])  # turn into 64 bit number
         return res
 
     return hashing_func
@@ -178,7 +181,8 @@ def default_md5(key: KeyT, *args, **kwargs) -> bytes:
     Returns:
         list(int): List of 64-bit hashed representation of key hashes
     Note:
-        Returns the upper-most 64 bits"""
+        Each hash is the first 8 bytes of a digest, read little-endian; the first
+        digest is of the key and each later one is of the digest before it"""
     return md5(key).digest()  # type: ignore
 
 
@@ -192,5 +196,6 @@ def default_sha256(key: KeyT, *args, **kwargs) -> bytes:
     Returns:
         list(int): List of 64-bit hashed representation of key hashes
     Note:
-        Returns the upper-most 64 bits"""
+        Each hash is the first 8 bytes of a digest, read little-endian; the first
+        digest is of the key and each later one is of the digest before it"""
     return sha256(key).digest()  # type: ignore

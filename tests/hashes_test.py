@@ -2,9 +2,11 @@
 """Unittest class"""
 
 import hashlib
+import struct
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -189,6 +191,19 @@ class TestHashes(unittest.TestCase):
         res = my_hash("this is a test", 1)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0], results[0])
+
+    def test_hash_bytes_byte_order(self):
+        """digest-based hashes read the digest little-endian, whatever the host's byte order"""
+        digest = hashlib.sha256(b"this is a test").digest()
+        expected = [int.from_bytes(digest[:8], "little"), int.from_bytes(hashlib.sha256(digest).digest()[:8], "little")]
+
+        def big_endian_unpack(fmt, buffer):
+            """struct.unpack as it behaves on a big-endian host"""
+            return struct.unpack(fmt if fmt[0] in "<>!" else ">" + fmt.lstrip("@="), buffer)
+
+        self.assertEqual(default_sha256("this is a test", 2), expected)
+        with mock.patch("probables.hashes.unpack", big_endian_unpack):
+            self.assertEqual(default_sha256("this is a test", 2), expected)
 
     def test_hash_ints_decorator(self):
         """test making int hashing strategy with decorator"""
