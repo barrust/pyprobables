@@ -1,5 +1,9 @@
 # PyProbables Changelog
 
+### Unreleased
+
+* Add `hashes.default_blake2b`, an optional hash function for Bloom filters and Count-Min Sketches that uses the built in BLAKE2b and is about three times faster than the default `default_fnv_1a`. It is not the default, since it gives different hashes; the C libraries' READMEs show the matching C function
+
 ### Version 0.7.4
 
 * The Bloom filter `elements_added` setter raises `ValueError` for a value that is not an integer from 0 to `UINT64_T_MAX`; such values were accepted and broke `export()` later. Valid values can still be set, as in the C library
