@@ -15,6 +15,7 @@ sys.path.insert(0, str(this_dir.parent))
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
 from probables.exceptions import QuotientFilterError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32, hll_hash64  # noqa: E402
+from probables.quotientfilter._slots import Slots  # noqa: E402
 from probables.quotientfilter.countingquotientfilter import (  # noqa: E402
     _decode_run,
     _encode_counter,
@@ -69,8 +70,6 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertEqual(cqf.quotient, 20)
         self.assertEqual(cqf.remainder, 12)
         self.assertEqual(cqf.size, 1 << 20)
-        self.assertEqual(cqf.bits_per_elm, 16)
-        self.assertEqual(cqf._filter.itemsize * 8, 16)
         self.assertEqual(len(cqf), 0)
         self.assertEqual(cqf.elements_added, 0)
         self.assertEqual(cqf.unique_elements, 0)
@@ -79,8 +78,9 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertTrue(cqf.auto_expand)
         self.assertEqual(cqf.max_load_factor, 0.85)
 
-        for quotient, bits in ((3, 32), (15, 32), (16, 16), (23, 16), (24, 8)):
-            self.assertEqual(CountingQuotientFilter(quotient=quotient).bits_per_elm, bits)
+        for quotient in (3, 15, 16, 23, 24):  # each slot is the remainder plus 2.25 bits of metadata
+            slots = CountingQuotientFilter(quotient=quotient)._slots
+            self.assertEqual(slots.nbytes * 8, slots.nslots * (32 - quotient + 2.25))
 
         for quotient in (2, 31, 32):
             self.assertRaises(QuotientFilterError, lambda q=quotient: CountingQuotientFilter(quotient=q))
@@ -160,15 +160,15 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertEqual(cqf.check_alt(5 << cqf.remainder), 4)
         self.assertTrue(cqf.validate_metadata())
 
-    def test_cqf_wrap_around(self):
-        """runs at the end of the table wrap around to the start"""
+    def test_cqf_runs_past_last_quotient(self):
+        """runs at the end of the table continue in the slots after the last quotient (no wrap-around)"""
         cqf = CountingQuotientFilter(quotient=4, auto_expand=False)
         last = cqf.size - 1
         hashes = [(last << cqf.remainder) | i for i in range(1, 5)] + [(0 << cqf.remainder) | 9]
         for i, _hash in enumerate(hashes):
             cqf.add_alt(_hash, i + 1)
         self.assertEqual(cqf.get_hashes(), sorted((h, i + 1) for i, h in enumerate(hashes)))
-        self.assertEqual(cqf._is_shifted[0], 1)  # the run of the last quotient reached slot 0
+        self.assertGreater(cqf._slots.run_end(last), last)  # the run of the last quotient is past its slot
         self.assertTrue(cqf.validate_metadata())
 
     def test_cqf_hashes(self):
@@ -240,21 +240,18 @@ class TestCountingQuotientFilter(unittest.TestCase):
             self.assertEqual(cqf.get_hashes(), before[1])
 
     def test_cqf_resize_failure_restores(self):
-        """if re-adding fails part-way through a resize, the filter is restored"""
+        """if re-adding fails part-way through a resize, the filter is unchanged"""
         cqf = CountingQuotientFilter(quotient=8)
         for i in range(30):
             cqf.add(str(i), i + 1)
         before = (cqf.quotient, cqf.get_hashes(), len(cqf), cqf.slots_used, cqf.auto_expand)
-        real_update = CountingQuotientFilter._update
-        calls = []
+        real_fill = Slots.fill
 
-        def failing_update(self, _hash, change):
-            calls.append(1)
-            if len(calls) == 10:
-                raise MemoryError("simulated")
-            return real_update(self, _hash, change)
+        def failing_fill(self, runs):
+            real_fill(self, runs[: len(runs) // 2])  # the new slots are half written
+            raise MemoryError("simulated")
 
-        with mock.patch.object(CountingQuotientFilter, "_update", failing_update):
+        with mock.patch.object(Slots, "fill", failing_fill):
             self.assertRaises(MemoryError, lambda: cqf.resize(9))
         self.assertEqual((cqf.quotient, cqf.get_hashes(), len(cqf), cqf.slots_used, cqf.auto_expand), before)
         self.assertTrue(cqf.validate_metadata())
@@ -298,7 +295,7 @@ class TestCountingQuotientFilter(unittest.TestCase):
         cqf = CountingQuotientFilter(quotient=4)
         cqf.add_alt((3 << cqf.remainder) | 2)
         self.assertEqual(cqf._update((7 << cqf.remainder) | 1, -1), 0)
-        self.assertEqual(cqf._is_occupied[7], 0)
+        self.assertFalse(cqf._slots.occupied(7))
         self.assertEqual(cqf.get_hashes(), [((3 << cqf.remainder) | 2, 1)])
         self.assertTrue(cqf.validate_metadata())
 
@@ -400,53 +397,36 @@ class TestCountingQuotientFilter(unittest.TestCase):
             copy = CountingQuotientFilter(quotient=8)
             for i in range(50):
                 copy.add(str(i), i + 1)
-            change(copy)
+            change(copy, copy._slots)
             return copy.validate_metadata()
 
-        def first(cqf, test):
-            return next(i for i in range(cqf.size) if test(i))
+        runs = list(cqf._slots.runs())
+        unused = next(i for i in range(cqf.size) if not any(first <= i <= last for _, first, last in runs))
+        quot = runs[0][0]
 
-        def shifted_unoccupied(c):
-            return first(c, lambda i: c._is_shifted[i] and not c._is_occupied[i])
+        def set_run_end(c, s):  # a run end with no run
+            s._run[unused >> 6] |= 1 << (unused & 63)
 
-        def shifted_run_start(c):
-            return first(c, lambda i: c._is_shifted[i] and not c._is_continuation[i])
+        def clear_occupied(c, s):  # a run with no quotient
+            s._occ[quot >> 6] &= ~(1 << (quot & 63)) & ((1 << 64) - 1)
 
-        def set_bit(bits, idx):
-            bits[idx] = 1
+        def bump_offset(c, s):  # an offset that does not match the runs
+            s._off[1] += 1
 
-        def clear_bit(bits, idx):
-            bits[idx] = 0
+        def zero_remainder(c, s):  # a count that no longer decodes to the same run
+            s._set(runs[0][1], 0)
 
-        empty = first(cqf, cqf._is_empty)
-        self.assertFalse(corrupted(lambda c: set_bit(c._is_continuation, empty)))  # 0-1-0
-        self.assertFalse(corrupted(lambda c: set_bit(c._is_occupied, shifted_unoccupied(c))))  # an extra run
-        self.assertFalse(corrupted(lambda c: clear_bit(c._is_occupied, first(c, lambda i: c._is_occupied[i]))))
-        self.assertFalse(corrupted(lambda c: clear_bit(c._is_shifted, shifted_run_start(c))))  # not at its home
-        self.assertFalse(corrupted(lambda c: c._filter.__setitem__(first(c, lambda i: c._is_occupied[i]), 0)))
-
-        def cluster_start(c):
-            return first(c, lambda i: c._is_occupied[i] and not c._is_shifted[i] and not c._is_continuation[i])
-
-        self.assertFalse(corrupted(lambda c: set_bit(c._is_shifted, cluster_start(c))))  # marked shifted at home
-
-        def fill_empty(c):
-            for i in range(c.size):
-                if c._is_empty(i):
-                    c._is_occupied[i] = 1
-
-        self.assertFalse(corrupted(fill_empty))  # no empty slot
-
-        def duplicate_entry(c):  # a run of 5 5 5 decodes as 5 (count 2) then 5 again
-            quot = first(c, c._is_empty)
-            c._write_runs([(quot, [5, 5, 5])], quot, quot + 3)
+        def duplicate_entry(c, s):  # a run of 5 5 5 decodes as 5 (count 2) then 5 again
+            s.replace(unused, [5, 5, 5])
             c._elements_added += 3
             c._unique_elements += 2
             c._slots_used += 3
 
-        self.assertFalse(corrupted(duplicate_entry))
+        for change in (set_run_end, clear_occupied, bump_offset, zero_remainder, duplicate_entry):
+            with self.subTest(change=change.__name__):
+                self.assertFalse(corrupted(change))
 
-        with mock.patch.object(CountingQuotientFilter, "_check_layout", side_effect=IndexError):
+        with mock.patch("probables.quotientfilter.countingquotientfilter._decode_run", side_effect=IndexError):
             self.assertFalse(cqf.validate_metadata())  # never raises
 
     def test_cqf_count_change_in_place(self):
@@ -454,10 +434,10 @@ class TestCountingQuotientFilter(unittest.TestCase):
         cqf = CountingQuotientFilter(quotient=8)
         cqf.add_alt((7 << cqf.remainder) | 5, 5)
         cqf.add_alt((8 << cqf.remainder) | 9)
-        layout = [(cqf._filter[i], cqf._is_occupied[i], cqf._is_continuation[i], cqf._is_shifted[i]) for i in range(20)]
+        metadata = 18 * cqf._slots.nblocks  # occupieds, runends, and offsets
+        before = bytes(cqf._slots.buffer[:metadata])
         self.assertEqual(cqf.add_alt((7 << cqf.remainder) | 5), 6)  # 5 and 6 take the same slots
-        after = [(cqf._filter[i], cqf._is_occupied[i], cqf._is_continuation[i], cqf._is_shifted[i]) for i in range(20)]
-        self.assertEqual([row[1:] for row in after], [row[1:] for row in layout])
+        self.assertEqual(bytes(cqf._slots.buffer[:metadata]), before)
         self.assertEqual(cqf.check_alt((7 << cqf.remainder) | 5), 6)
         self.assertEqual(cqf.check_alt((8 << cqf.remainder) | 9), 1)
         self.assertEqual(len(cqf), 7)

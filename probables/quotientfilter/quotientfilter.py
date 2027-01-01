@@ -1,27 +1,31 @@
 """Quotient Filter, python implementation
 License: MIT
 Author: Tyler Barrus (barrust@gmail.com)
+
+A rank-and-select quotient filter (Pandey, Bender, Johnson, and Patro, SIGMOD 2017); `_slots` describes its layout
+and algorithms
 """
 
 import operator
-import sys
-from array import array
 from collections.abc import Iterator
-from typing import TextIO
+from io import BytesIO, IOBase
+from itertools import pairwise
+from mmap import mmap
+from pathlib import Path
+from struct import Struct
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import InitializationError, QuotientFilterError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
-from probables.utilities import Bitarray
+from probables.quotientfilter._slots import Slots, layout
+from probables.utilities import BytesLike, is_valid_file, resolve_path
 
 _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of the hash
-# the array type code that holds each remainder size; "I" and "L" vary in size by platform
-_TYPE_CODES = {8: "B", 16: "H", 32: next(c for c in ("I", "L") if array(c).itemsize == 4)}
 
-
-def _remainder_storage(r_bits: int) -> tuple[int, str]:
-    """The bits per slot, and the array type code, that hold remainders of `r_bits` bits"""
-    bits = 8 if r_bits <= 8 else 16 if r_bits <= 16 else 32
-    return bits, _TYPE_CODES[bits]
+# An export is this header, then the slots (see `Slots`): magic, version, quotient, remainder, flags, elements added,
+# unique elements, slots used, and the maximum load factor, little-endian
+_HEADER = Struct("<4sBBBBQQQd")
+_VERSION = 1
+_AUTO_EXPAND = 1  # the only flag
 
 
 def _check_quotient(quotient: int, largest: int = 31) -> int:
@@ -39,12 +43,52 @@ def _check_quotient(quotient: int, largest: int = 31) -> int:
     return quotient
 
 
+def _pack_header(magic: bytes, flt, counts: tuple[int, int, int]) -> bytes:
+    """The export header of a quotient filter"""
+    flags = _AUTO_EXPAND if flt._auto_resize else 0
+    return _HEADER.pack(magic, _VERSION, flt._q, flt._r, flags, *counts, flt._max_load_factor)
+
+
+def _unpack_header(data, magic: bytes, largest: int, name: str) -> tuple:
+    """The quotient, flags, counts, and maximum load factor of an export, after checking its header and length
+
+    Raises:
+        InitializationError: When it is not a valid export"""
+    if len(data) < _HEADER.size:
+        raise InitializationError(f"{name}: invalid byte stream")
+    found, version, quotient, remainder, flags, *counts, max_load = _HEADER.unpack_from(data)
+    if found != magic or version != _VERSION:
+        raise InitializationError(f"{name}: invalid byte stream; not an exported {name}")
+    if not 3 <= quotient <= largest or remainder != 32 - quotient or flags & ~_AUTO_EXPAND or not 0 < max_load <= 1:
+        raise InitializationError(f"{name}: invalid byte stream; invalid settings")
+    if len(data) != _HEADER.size + layout(quotient, remainder)[1]:
+        raise InitializationError(f"{name}: invalid byte stream; wrong length for its quotient")
+    return quotient, bool(flags & _AUTO_EXPAND), tuple(counts), max_load
+
+
+def _export(flt, file: Path | str | IOBase | mmap) -> None:
+    """Write the filter's export to a path, a file object, or an mmap"""
+    if isinstance(file, IOBase | mmap):
+        file.write(flt._header())
+        file.write(flt._slots.tobytes())
+        return
+    with open(resolve_path(file), "wb") as filepointer:
+        _export(flt, filepointer)
+
+
+def _read_file(file: Path | str) -> bytes:
+    """The bytes of a file (mmap cannot map an empty one, which `_unpack_header` rejects)"""
+    return resolve_path(file).read_bytes()
+
+
 class QuotientFilter:
-    """Simple Quotient Filter implementation
+    """Quotient Filter: a compact set of hashes that answers "probably added" or "definitely not"
 
     Args:
-        quotient (int): The size of the quotient to use
-        auto_expand (bool): Automatically expand or not
+        quotient (int): The number of quotient bits, from 3 to 31; the filter has 2**quotient slots
+        auto_expand (bool): Double the filter when it reaches `max_load_factor`
+        filepath (str | Path): An exported filter to load; its quotient, settings, and elements replace `quotient`
+            and `auto_expand`
         hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
             its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
             `get_hashes()` returns, the `*_alt` methods take and `key_hash()` computes. The default is the
@@ -52,53 +96,43 @@ class QuotientFilter:
     Returns:
         QuotientFilter: The initialized filter
     Raises:
-        QuotientFilterError: Raised when unable to initialize
+        QuotientFilterError: When the quotient is invalid
+        InitializationError: When `filepath` is missing or is not a valid export
     Note:
-        The size of the QuotientFilter will be 2**q
+        The top `quotient` bits of a hash choose its slot and the other 32 - quotient bits (the remainder) are
+        stored, so the filter keeps 32 bits of each hash: the false positive rate is about `elements_added / 2**32`
+        and does not change when the filter expands
     Note:
-        The quotient and remainder together store 32 bits of each hash, so the false positive rate is about
-        `elements_added / 2**32` and does not change when the filter expands"""
+        Each slot takes the remainder plus about 2.25 bits of metadata"""
 
-    __slots__ = (
-        "_q",
-        "_r",
-        "_size",
-        "_elements_added",
-        "_hash_func",
-        "_int_type_code",
-        "_bits_per_elm",
-        "_is_occupied",
-        "_is_continuation",
-        "_is_shifted",
-        "_filter",
-        "_max_load_factor",
-        "_auto_resize",
-        "__mod_size",
-    )
+    _MAGIC = b"PYQF"
+
+    __slots__ = ("_q", "_r", "_size", "_elements_added", "_hash_func", "_max_load_factor", "_auto_resize", "_slots")
 
     def __init__(
-        self, quotient: int = 20, *, auto_expand: bool = True, hash_function: SimpleHashT | None = None
-    ):  # needs to be parameterized
-        quotient = _check_quotient(quotient)
-        self.__set_params(quotient, auto_expand, hash_function)
-
-    def __set_params(self, quotient: int, auto_expand: bool, hash_function: SimpleHashT | None):
-        self._q: int = quotient
-        self._r: int = 32 - quotient
-        self._size: int = 1 << self._q  # same as 2**q
-        self.__mod_size: int = self._size - 1
-        self._elements_added: int = 0
-        self._auto_resize: bool = auto_expand
+        self,
+        quotient: int = 20,
+        *,
+        auto_expand: bool = True,
+        filepath: str | Path | None = None,
+        hash_function: SimpleHashT | None = None,
+    ):
         self._hash_func: SimpleHashT = fnv_1a if hash_function is None else hash_function  # type: ignore
-        self._max_load_factor: float = 0.85
+        self._auto_resize = bool(auto_expand)
+        self._max_load_factor = 0.85
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
+            self._parse(_read_file(filepath))
+        else:
+            self._reset(_check_quotient(quotient))
 
-        # ensure we use the smallest type possible to reduce memory wastage
-        self._bits_per_elm, self._int_type_code = _remainder_storage(self._r)
-
-        self._is_occupied = Bitarray(self._size)
-        self._is_continuation = Bitarray(self._size)
-        self._is_shifted = Bitarray(self._size)
-        self._filter = array(self._int_type_code, [0]) * self._size
+    def _reset(self, quotient: int, slots: Slots | None = None) -> None:
+        """Use the quotient, with these slots or new, empty ones"""
+        self._q, self._r = quotient, 32 - quotient
+        self._size = 1 << quotient
+        self._elements_added = 0
+        self._slots = Slots(quotient, self._r) if slots is None else slots
 
     def __contains__(self, val: KeyT) -> bool:
         """setup the `in` keyword"""
@@ -107,6 +141,25 @@ class QuotientFilter:
     def __len__(self) -> int:
         """The number of elements in the filter (the same as `elements_added`)"""
         return self._elements_added
+
+    def __bytes__(self) -> bytes:
+        """Export the quotient filter to `bytes`"""
+        with BytesIO() as filepointer:
+            self.export(filepointer)
+            return filepointer.getvalue()
+
+    @classmethod
+    def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "QuotientFilter":
+        """Create a quotient filter from the bytes of `export()`
+
+        Args:
+            b (bytes): The exported filter
+            hash_function (function): The hash function it was built with
+        Raises:
+            InitializationError: When the bytes are not a valid export"""
+        qf = cls(3, hash_function=hash_function)
+        qf._parse(b)
+        return qf
 
     @property
     def quotient(self) -> int:
@@ -122,11 +175,6 @@ class QuotientFilter:
     def elements_added(self) -> int:
         """int: The number of elements added to the filter"""
         return self._elements_added
-
-    @property
-    def bits_per_elm(self) -> int:
-        """int: The number of bits used per element"""
-        return self._bits_per_elm
 
     @property
     def size(self) -> int:
@@ -170,8 +218,7 @@ class QuotientFilter:
             key (str|bytes): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash = self.key_hash(key)
-        self.add_alt(_hash)
+        self.add_alt(self.key_hash(key))
 
     def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value to the quotient filter
@@ -181,15 +228,19 @@ class QuotientFilter:
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
         hash_value &= _HASH_MASK
-        key_quotient = hash_value >> self._r
-        key_remainder = hash_value & ((1 << self._r) - 1)
-        if self._contained_at_loc(key_quotient, key_remainder) != -1:
-            return
-        if self._auto_resize and self.load_factor >= self._max_load_factor:
+        quot, rem = hash_value >> self._r, hash_value & ((1 << self._r) - 1)
+        expand = self._auto_resize and self.load_factor >= self._max_load_factor
+        if expand or self._elements_added == self._size:  # an element already added needs no room
+            if self._slots.contains(quot, rem):
+                return
+            if not expand:
+                raise QuotientFilterError("Unable to insert the element due to insufficient space")
             self.resize()
-            key_quotient = hash_value >> self._r
-            key_remainder = hash_value & ((1 << self._r) - 1)
-        self._add(key_quotient, key_remainder)
+            self.add_alt(hash_value)
+            return
+        if self._slots.insert(quot, rem):
+            self._elements_added += 1
+            self._changed()
 
     def remove(self, key: KeyT) -> None:
         """Remove key from the quotient filter
@@ -197,8 +248,7 @@ class QuotientFilter:
         Args:
             key (str|bytes): The element to remove
         """
-        _hash = self.key_hash(key)
-        self.remove_alt(_hash)
+        self.remove_alt(self.key_hash(key))
 
     def remove_alt(self, hash_value: int) -> None:
         """Remove the pre-hashed value from the quotient filter
@@ -207,9 +257,12 @@ class QuotientFilter:
             hash_value (int): The element to remove
         """
         hash_value &= _HASH_MASK
-        key_quotient = hash_value >> self._r
-        key_remainder = hash_value & ((1 << self._r) - 1)
-        self._remove_element(key_quotient, key_remainder)
+        quot, rem = hash_value >> self._r, hash_value & ((1 << self._r) - 1)
+        if not self._slots.contains(quot, rem):
+            return
+        self._slots.delete(quot, rem)
+        self._elements_added -= 1
+        self._changed()
 
     def check(self, key: KeyT) -> bool:
         """Check to see if key is likely in the quotient filter
@@ -218,8 +271,7 @@ class QuotientFilter:
             key (str|bytes): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash = self.key_hash(key)
-        return self.check_alt(_hash)
+        return self.check_alt(self.key_hash(key))
 
     def check_alt(self, hash_value: int) -> bool:
         """Check to see if the pre-calculated hash is likely in the quotient filter
@@ -229,40 +281,17 @@ class QuotientFilter:
         Return:
             bool: True if likely encountered, False if definitely not"""
         hash_value &= _HASH_MASK
-        key_quotient = hash_value >> self._r
-        key_remainder = hash_value & ((1 << self._r) - 1)
-        return self._contained_at_loc(key_quotient, key_remainder) != -1
+        return self._slots.contains(hash_value >> self._r, hash_value & ((1 << self._r) - 1))
 
     def hashes(self) -> Iterator[int]:
-        """A generator over the hashes in the quotient filter
+        """A generator over the hashes in the quotient filter, in increasing order
 
         Yields:
             int: The next hash stored in the quotient filter"""
-        queue: list[int] = []
-
-        # find the first location that is empty or, if there may be no such location, the start of a cluster
-        start = 0
-        while not (self._is_empty_element(start) or self._is_cluster_start(start)):
-            start += 1
-
-        cur_quot = 0
-        for i in range(start, self._size + start):  # this will allow for wrap-arounds
-            idx = i % self._size
-            is_occupied = self._is_occupied.check_bit(idx)
-            is_continuation = self._is_continuation.check_bit(idx)
-            is_shifted = self._is_shifted.check_bit(idx)
-            # Nothing here, keep going
-            if is_occupied + is_continuation + is_shifted == 0:
-                continue
-
-            if is_occupied == 1:  # keep track of the indicies that match a hashed quotient
-                queue.append(idx)
-
-            #  run start
-            if self._is_run_start(idx):
-                cur_quot = queue.pop(0)
-
-            yield (cur_quot << self._r) + self._filter[idx]
+        slots, r = self._slots, self._r
+        for quot, first, last in slots.runs():
+            for rem in slots.read(first, last):
+                yield (quot << r) | rem
 
     def key_hash(self, key: KeyT) -> int:
         """The hash value of `key`: what the `*_alt` methods take and `get_hashes()` returns
@@ -274,7 +303,7 @@ class QuotientFilter:
         return _fmix64(self._hash_func(key, 0)) & _HASH_MASK
 
     def get_hashes(self) -> list[int]:
-        """Get the hashes from the quotient filter as a list
+        """Get the hashes from the quotient filter as a list, in increasing order
 
         Returns:
             list(int): The hash values stored in the quotient filter"""
@@ -301,14 +330,16 @@ class QuotientFilter:
         if self.elements_added >= (1 << quotient):
             raise QuotientFilterError("Unable to shrink since there will be too many elements in the quotient filter")
 
-        hashes = self.get_hashes()
-
-        max_load_factor = self._max_load_factor
-        self.__set_params(quotient, self._auto_resize, self._hash_func)
-        self._max_load_factor = max_load_factor
-
-        for _h in hashes:
-            self.add_alt(_h)
+        r = 32 - quotient
+        slots = self._new_slots(quotient)
+        runs: dict[int, list[int]] = {}
+        for _h in self.hashes():  # increasing order, so each run stays sorted
+            runs.setdefault(_h >> r, []).append(_h & ((1 << r) - 1))
+        slots.fill([[quot, rems] for quot, rems in runs.items()])
+        elements = self._elements_added
+        self._reset(quotient, slots)
+        self._elements_added = elements
+        self._changed()
 
     def merge(self, second: "QuotientFilter") -> None:
         """Merge the `second` quotient filter into the first
@@ -327,288 +358,61 @@ class QuotientFilter:
         if self._hash_func("test", 0) != second._hash_func("test", 0):
             raise QuotientFilterError("Hash functions do not match")
 
-        for _h in second.hashes():
+        for _h in second.get_hashes():
             self.add_alt(_h)
 
     def clear(self) -> None:
         """Remove every element from the quotient filter, keeping its current size and settings"""
-        self._is_occupied.clear()
-        self._is_continuation.clear()
-        self._is_shifted.clear()
-        self._filter[:] = array(self._int_type_code, [0]) * self._size
+        self._slots.clear()
         self._elements_added = 0
+        self._changed()
 
-    def _shift_insert(self, q: int, r: int, orig_idx: int, insert_idx: int, flag: int):
-        """Insert the element q and r by shifting elements as needed"""
-        if self._is_empty_element(insert_idx):
-            self._filter[insert_idx] = r
-            self._is_occupied[q] = 1
-            self._is_continuation[insert_idx] = 1 if insert_idx != orig_idx else 0
-            self._is_shifted[insert_idx] = 1 if insert_idx != q else 0
+    def validate_metadata(self) -> bool:
+        """Check that the runs, their metadata, and the element count are consistent
 
-        else:
-            next_idx = (insert_idx + 1) & self.__mod_size
+        Returns:
+            bool: True if the filter is valid; False otherwise"""
+        if not self._slots.check():
+            return False
+        total = 0
+        for _, first, last in self._slots.runs():
+            run = self._slots.read(first, last)
+            if any(a >= b for a, b in pairwise(run)):  # each run is strictly increasing
+                return False
+            total += len(run)
+        return total == self._elements_added
 
-            while True:
-                was_empty = self._is_empty_element(next_idx)
-
-                temp = self._is_continuation[next_idx]
-                self._is_continuation[next_idx] = self._is_continuation[insert_idx]
-                self._is_continuation[insert_idx] = temp
-
-                self._is_shifted[next_idx] = 1
-
-                temp = self._filter[next_idx]
-                self._filter[next_idx] = self._filter[insert_idx]
-                self._filter[insert_idx] = temp
-
-                if was_empty:
-                    break
-
-                next_idx = (next_idx + 1) & self.__mod_size
-
-            self._filter[insert_idx] = r
-            self._is_occupied[q] = 1
-            self._is_continuation[insert_idx] = 1 if insert_idx != orig_idx else 0
-            self._is_shifted[insert_idx] = 1 if insert_idx != q else 0
-
-            if flag == 1:
-                self._is_continuation[(insert_idx + 1) & self.__mod_size] = 1
-
-    def _get_start_index(self, quotient: int) -> int:
-        """Get the starting index for the quotient"""
-        if self._is_empty_element(quotient):
-            return quotient
-
-        j = quotient
-        cnts: int = 0
-
-        while True:
-            if j == quotient or self._is_occupied[j] == 1:
-                cnts += 1
-
-            if self._is_shifted[j] == 1:
-                j = (j - 1) & self.__mod_size
-            else:
-                break
-
-        while True:
-            if self._is_continuation[j] == 0:
-                if cnts == 1:
-                    break
-                cnts -= 1
-
-            j = (j + 1) & self.__mod_size
-
-        return j
-
-    def _add(self, q: int, r: int):
-        """Add an quotient into the filter"""
-        if self._size == self._elements_added:
-            raise QuotientFilterError("Unable to insert the element due to insufficient space")
-        if self._is_empty_element(q):
-            self._filter[q] = r
-            self._is_occupied[q] = 1
-
-        else:
-            start_idx = self._get_start_index(q)
-
-            if self._is_occupied[q] == 0:
-                self._shift_insert(q, r, start_idx, start_idx, 0)
-
-            else:
-                orig_start_idx = start_idx
-                starts = 0
-                f = (
-                    self._is_occupied.check_bit(start_idx)
-                    + self._is_continuation.check_bit(start_idx)
-                    + self._is_shifted.check_bit(start_idx)
-                )
-
-                while starts == 0 and f != 0 and r > self._filter[start_idx]:
-                    start_idx = (start_idx + 1) & self.__mod_size
-
-                    if self._is_continuation[start_idx] == 0:
-                        starts += 1
-
-                    f = (
-                        self._is_occupied.check_bit(start_idx)
-                        + self._is_continuation.check_bit(start_idx)
-                        + self._is_shifted.check_bit(start_idx)
-                    )
-
-                if starts == 1:
-                    self._shift_insert(q, r, orig_start_idx, start_idx, 0)
-                else:
-                    self._shift_insert(q, r, orig_start_idx, start_idx, 1)
-        self._elements_added += 1
-
-    def _remove_element(self, q: int, r: int) -> None:
-        idx = self._contained_at_loc(q, r)
-        if idx == -1:
-            return
-
-        if self._elements_added == self._size:
-            self._remove_from_full(q, r)
-            return
-
-        self._elements_added -= 1
-
-        next_idx = (idx + 1) & self.__mod_size
-        remove_orig_idx = self._should_remove_orig_idx(idx, next_idx)
-
-        if self._is_empty_element(next_idx) or self._is_cluster_start(next_idx):
-            self._remove_and_clear_bits(idx, q, remove_orig_idx)
-            return
-
-        min_idx = self._find_cluster_start(idx)
-        idx, next_idx = self._handle_first_move(idx, next_idx)
-        idx, next_idx = self._shift_elements(idx, next_idx)
-        self._clear_last_element(idx)
-        if remove_orig_idx:
-            self._is_occupied[q] = 0
-        self._fixup_cluster(min_idx, next_idx)
-
-    def _remove_from_full(self, q: int, r: int) -> None:
-        """Remove an element when there is no empty location that would end the shifting"""
-        hashes = self.get_hashes()
-        hashes.remove((q << self._r) + r)
-
-        self.clear()
-
-        for _h in hashes:
-            self._add(_h >> self._r, _h & ((1 << self._r) - 1))
-
-    def _should_remove_orig_idx(self, idx: int, next_idx: int) -> bool:
-        return self._is_run_or_cluster_start(idx) and self._is_continuation[next_idx] == 0
-
-    def _remove_and_clear_bits(self, idx: int, q: int, remove_orig_idx: bool) -> None:
-        self._filter[idx] = 0
-        self._is_occupied.clear_bit(idx)
-        self._is_continuation.clear_bit(idx)
-        self._is_shifted.clear_bit(idx)
-        if remove_orig_idx:
-            self._is_occupied[q] = 0
-
-    def _find_cluster_start(self, idx: int) -> int:
-        min_idx = idx
-        while not self._is_cluster_start(min_idx):
-            min_idx = (min_idx - 1) & self.__mod_size
-        return min_idx
-
-    def _handle_first_move(self, idx: int, next_idx: int):
-        if self._is_run_or_cluster_start(idx) and self._is_continuation[next_idx] == 1:
-            self._filter[idx] = self._filter[next_idx]
-            self._is_continuation[idx] = 0
-            self._is_shifted[idx] = self._is_shifted[next_idx]
-            idx = next_idx
-            next_idx = (idx + 1) & self.__mod_size
-        return idx, next_idx
-
-    def _shift_elements(self, idx: int, next_idx: int):
-        while not self._is_cluster_start(next_idx) and not self._is_empty_element(next_idx):
-            self._filter[idx] = self._filter[next_idx]
-            self._is_continuation[idx] = self._is_continuation[next_idx]
-            self._is_shifted[idx] = self._is_shifted[next_idx]
-            idx = next_idx
-            next_idx = (idx + 1) & self.__mod_size
-        return idx, next_idx
-
-    def _clear_last_element(self, idx: int) -> None:
-        self._filter[idx] = 0
-        self._is_continuation[idx] = 0
-        self._is_shifted[idx] = 0
-        self._is_occupied[idx] = 0
-
-    def _fixup_cluster(self, min_idx: int, next_idx: int) -> None:
-        cur_quot = -1
-        queue: list[int] = []
-        while min_idx != next_idx:
-            if self._is_occupied[min_idx] == 1:
-                queue.append(min_idx)
-            if self._is_run_start(min_idx) == 1:
-                cur_quot = queue.pop(0)
-            if cur_quot == min_idx:
-                self._is_continuation[min_idx] = 0
-                self._is_shifted[min_idx] = 0
-                self._is_occupied[min_idx] = 1
-            min_idx = (min_idx + 1) & self.__mod_size
-
-    def _contained_at_loc(self, q: int, r: int) -> int:
-        """returns the index location of the element, or -1 if not present"""
-        if self._is_occupied[q] == 0:
-            return -1
-
-        start_idx = self._get_start_index(q)
-        starts = 0
-
-        while self._is_empty_element(start_idx) is False:
-            if self._is_continuation[start_idx] == 0:
-                starts += 1
-
-            if starts == 2 or self._filter[start_idx] > r:
-                break
-
-            if self._filter[start_idx] == r:
-                return start_idx
-
-            start_idx = (start_idx + 1) & self.__mod_size
-
-        return -1
-
-    def _is_cluster_start(self, elt: int) -> bool:
-        """Does this `elt` sit at the beginning of a cluster?"""
-        return self._is_occupied[elt] == 1 and self._is_continuation[elt] == 0 and self._is_shifted[elt] == 0
-
-    def _is_run_start(self, elt: int) -> bool:
-        """Does `elt` sit at the beginning of a run?"""
-        return self._is_continuation[elt] != 1 and (self._is_occupied[elt] == 1 or self._is_shifted[elt] == 1)
-
-    def _is_run_or_cluster_start(self, elt: int) -> bool:
-        if self._is_cluster_start(elt):
-            return True
-        return bool(self._is_run_start(elt))
-
-    def _is_empty_element(self, elt: int) -> bool:
-        """Is this an empty element?"""
-        return (self._is_occupied[elt] + self._is_continuation[elt] + self._is_shifted[elt]) == 0
-
-    def print(self, file: TextIO = sys.stdout):
-        """show the bits and the run/cluster/continuation/empty status, defaults to `sys.stdout`"""
-        print("idx\t--\tO-C-S\tStatus", file=file)
-        print("----------------------------------------", file=file)
-        for i in range(self._size):
-            print(
-                f"{i}\t--\t{self._is_occupied[i]}-{self._is_continuation[i]}-{self._is_shifted[i]}"
-                f"\t{self._element_is(i)}",
-                file=file,
-            )
-
-    def validate_metadata(self, verbose=False) -> bool:
-        """Check for invalid bit settings, per the wikipedia documentation
+    def export(self, file: Path | str | IOBase | mmap) -> None:
+        """Export the quotient filter to a file
 
         Args:
-            verbose (bool): Print which index in the quotient filter failed
-        Returns:
-            bool: True if the metadata bits are all passing; False otherwise"""
-        is_valid = True
-        for i in range(self._size):
-            if self._is_occupied[i] == 0 and self._is_continuation[i] == 1 and self._is_shifted[i] == 0:
-                if verbose:
-                    print(f"Row failed: {i}")
-                is_valid = False
-            if self._is_occupied[i] == 1 and self._is_continuation[i] == 1 and self._is_shifted[i] == 0:
-                if verbose:
-                    print(f"Row failed: {i}")
-                is_valid = False
-        return is_valid
+            file (str | Path | IOBase | mmap): Where to write it"""
+        _export(self, file)
 
-    def _element_is(self, idx):
-        is_a = "Continuation"
-        if self._is_empty_element(idx):
-            is_a = "Empty"
-        elif self._is_cluster_start(idx):
-            is_a = "Cluster Start"
-        elif self._is_run_start(idx):
-            is_a = "Run Start"
-        return is_a
+    def _header(self) -> bytes:
+        """The export header"""
+        counts = (self._elements_added,) * 3  # elements added, unique elements, slots used
+        return _pack_header(self._MAGIC, self, counts)
+
+    def _new_slots(self, quotient: int) -> Slots:
+        """Empty slots for the quotient"""
+        return Slots(quotient, 32 - quotient)
+
+    def _changed(self) -> None:
+        """Called after every change to the elements (the on-disk filter records them)"""
+
+    def _parse(self, data: BytesLike | mmap) -> None:
+        """Load an export
+
+        Raises:
+            InitializationError: When it is not a valid export"""
+        name = self.__class__.__name__
+        data = bytes(data)
+        quotient, auto_expand, counts, max_load = _unpack_header(data, self._MAGIC, 31, name)
+        if len(set(counts)) != 1 or counts[0] > 1 << quotient:
+            raise InitializationError(f"{name}: invalid byte stream; invalid element counts")
+        self._reset(quotient, Slots.frombytes(quotient, 32 - quotient, data[_HEADER.size :]))
+        self._elements_added = counts[0]
+        self._auto_resize, self._max_load_factor = auto_expand, max_load
+        if not self.validate_metadata():
+            raise InitializationError(f"{name}: invalid byte stream; inconsistent slots")

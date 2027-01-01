@@ -418,6 +418,15 @@ Query the Quotient Filter
     >>>     print(qf.check(word))  # prints: True, True, True, True, False
 
 
+Export and Import a Quotient Filter
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code:: python3
+
+    >>> qf.export('war_and_peace.qf')
+    >>> qf2 = QuotientFilter(filepath='war_and_peace.qf')
+    >>> print(qf2.check('fleches'))  # prints True
+
+
 Counting Quotient Filters
 -------------------------
 
