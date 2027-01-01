@@ -576,14 +576,16 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertEqual(qf.quotient, 8)
 
     def test_qf_max_load_factor_validation(self):
-        """the max load factor must be greater than 0 and at most 1"""
+        """the max load factor must be from 0.1 to 1"""
         qf = QuotientFilter(quotient=8)
-        for val in (0, -0.5, 1.01, 2):
+        for val in (0, -0.5, 0.05, 0.0999, 1.01, 2, float("nan")):
             with self.assertRaises(QuotientFilterError):
                 qf.max_load_factor = val
         self.assertEqual(qf.max_load_factor, 0.85)
         qf.max_load_factor = 1
         self.assertEqual(qf.max_load_factor, 1.0)
+        qf.max_load_factor = 0.1
+        self.assertEqual(qf.max_load_factor, 0.1)
 
     def test_qf_duplicate_add_does_not_resize(self):
         """adding an element already present does not expand the filter at the load limit"""

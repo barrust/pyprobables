@@ -26,6 +26,9 @@ _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of th
 _HEADER = Struct("<4sBBBBQQQd")
 _VERSION = 1
 _AUTO_EXPAND = 1  # the only flag
+# the smallest max load factor: a smaller one, from an untrusted export, would double the filter up to its largest
+# size on the first add
+_MIN_LOAD_FACTOR = 0.1
 
 
 def _check_quotient(quotient: int, largest: int = 31) -> int:
@@ -59,7 +62,8 @@ def _unpack_header(data, magic: bytes, largest: int, name: str) -> tuple:
     found, version, quotient, remainder, flags, *counts, max_load = _HEADER.unpack_from(data)
     if found != magic or version != _VERSION:
         raise InitializationError(f"{name}: invalid byte stream; not an exported {name}")
-    if not 3 <= quotient <= largest or remainder != 32 - quotient or flags & ~_AUTO_EXPAND or not 0 < max_load <= 1:
+    bad_load = not _MIN_LOAD_FACTOR <= max_load <= 1
+    if not 3 <= quotient <= largest or remainder != 32 - quotient or flags & ~_AUTO_EXPAND or bad_load:
         raise InitializationError(f"{name}: invalid byte stream; invalid settings")
     if len(data) != _HEADER.size + layout(quotient, remainder)[1]:
         raise InitializationError(f"{name}: invalid byte stream; wrong length for its quotient")
@@ -205,9 +209,9 @@ class QuotientFilter:
     def max_load_factor(self, val: float):
         """set the maximum load factor"""
         val = float(val)
-        if not 0 < val <= 1:
+        if not _MIN_LOAD_FACTOR <= val <= 1:
             raise QuotientFilterError(
-                f"Invalid max load factor; it must be greater than 0 and at most 1; {val} was provided"
+                f"Invalid max load factor; it must be from {_MIN_LOAD_FACTOR} to 1; {val} was provided"
             )
         self._max_load_factor = val
 

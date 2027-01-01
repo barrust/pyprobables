@@ -126,6 +126,7 @@ class TestExport(unittest.TestCase):
             "remainder": with_header(qf_data, r=23),
             "flags": with_header(qf_data, flags=2),
             "load factor": with_header(qf_data, load=1.5),
+            "tiny load factor": with_header(qf_data, load=1e-300),  # would expand to the largest size on an add
             "truncated": qf_data[:-1],
             "padded": qf_data + b"\x00",
             "counts": with_header(qf_data, b=7),
@@ -139,6 +140,7 @@ class TestExport(unittest.TestCase):
         self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, qf_data)
         self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, with_header(cqf_data, b=10**6))
         self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, with_header(cqf_data, q=31, r=1))
+        self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, with_header(cqf_data, load=0.05))
         bad_slots = cqf_data[:runs_end] + bytes([cqf_data[runs_end] ^ 0xFF]) + cqf_data[runs_end + 1 :]
         self.assertRaises(InitializationError, CountingQuotientFilter.frombytes, bad_slots)
         for cls in (QuotientFilter, CountingQuotientFilter):

@@ -18,6 +18,7 @@ from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.quotientfilter._slots import Slots
 from probables.quotientfilter.quotientfilter import (
     _HEADER,
+    _MIN_LOAD_FACTOR,
     _check_quotient,
     _export,
     _pack_header,
@@ -279,9 +280,9 @@ class CountingQuotientFilter:
     def max_load_factor(self, val: float):
         """set the maximum load factor"""
         val = float(val)
-        if not 0 < val <= 1:
+        if not _MIN_LOAD_FACTOR <= val <= 1:
             raise QuotientFilterError(
-                f"Invalid max load factor; it must be greater than 0 and at most 1; {val} was provided"
+                f"Invalid max load factor; it must be from {_MIN_LOAD_FACTOR} to 1; {val} was provided"
             )
         self._max_load_factor = val
 

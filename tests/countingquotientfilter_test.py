@@ -364,9 +364,9 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertTrue(cqf.validate_metadata())
 
     def test_cqf_max_load_factor_validation(self):
-        """the max load factor must be greater than 0 and at most 1"""
+        """the max load factor must be from 0.1 to 1"""
         cqf = CountingQuotientFilter(quotient=8)
-        for val in (0, -0.5, 1.01):
+        for val in (0, -0.5, 0.05, 1.01, float("nan")):
             with self.assertRaises(QuotientFilterError):
                 cqf.max_load_factor = val
         cqf.max_load_factor = 1
