@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from functools import wraps
-from hashlib import md5, sha256
+from hashlib import blake2b, md5, sha256
 from struct import Struct, unpack
 
 from probables.constants import UINT32_T_MAX, UINT64_T_MAX
@@ -189,3 +189,28 @@ def default_sha256(key: KeyT, *args, **kwargs) -> bytes:
     Note:
         Returns the upper-most 64 bits"""
     return sha256(key).digest()  # type: ignore
+
+
+_BLAKE2B_BLOCK = Struct("<8Q").unpack
+
+
+def default_blake2b(key: KeyT, depth: int = 1) -> list[int]:
+    """The BLAKE2b hashing routine
+
+    Args:
+        key (str): The element to be hashed
+        depth (int): The number of hash permutations to compute
+    Returns:
+        list(int): List of size depth hashes
+    Raises:
+        ValueError: If depth is negative
+    Note:
+        The C libraries' READMEs show the matching C function"""
+    if depth < 0:
+        raise ValueError("depth must be zero or greater")
+    digest = blake2b(key.encode("utf-8") if isinstance(key, str) else key).digest()
+    res = list(_BLAKE2B_BLOCK(digest))
+    while len(res) < depth:
+        digest = blake2b(digest).digest()
+        res.extend(_BLAKE2B_BLOCK(digest))
+    return res[:depth]
