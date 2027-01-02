@@ -28,7 +28,7 @@
 ***Cuckoo filter fixes*** ([#154](https://github.com/barrust/pyprobables/issues/154))
 * The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`), also with short fingerprints: every fingerprint is now equally likely, so `init_error_rate()` may use one more bit
 * `add()`, `remove()` and `check()` no longer confuse elements that share a fingerprint, and fingerprints of 0 survive export
-* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped
+* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped, and exports whose tables could not come from expanding a filter are rejected
 * The export keeps `auto_expand` and `expansion_rate`; a reloaded filter always expanded, by 2
 
 ***Added***

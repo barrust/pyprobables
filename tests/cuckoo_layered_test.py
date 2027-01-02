@@ -442,6 +442,42 @@ class TestCuckooExport(unittest.TestCase):
             bad = CuckooFilter._HEADER.pack(*header) + data[CuckooFilter._HEADER.size :]
             self.assertRaises(InitializationError, CuckooFilter.frombytes, bad)
 
+    def test_layers_must_follow_expansion(self):
+        """a crafted export with tables that expansion cannot produce raises (1,000,000 tiny tables loaded)"""
+        base = CuckooFilter(capacity=1, bucket_size=1, finger_size=4)
+        header = list(CuckooFilter._HEADER.unpack_from(bytes(base)))
+        header[8] = 1000  # number of tables, each 1 bucket of one 32 bit slot
+        tiny = CuckooFilter._LAYER_HEADER.pack(1, 32) + bytes(4)
+        self.assertRaises(InitializationError, CuckooFilter.frombytes, CuckooFilter._HEADER.pack(*header) + tiny * 1000)
+
+        grown = CuckooFilter(capacity=10, bucket_size=1, finger_size=1)  # first table: 10 x 8 bit slots
+        grown.expand()
+        data = bytes(grown)
+        first = data[: CuckooFilter._HEADER.size + CuckooFilter._LAYER_HEADER.size + 10]
+        self.assertEqual(data, first + CuckooFilter._LAYER_HEADER.pack(10, 9) + bytes(10 * 2))  # what expand wrote
+        for capacity, bits in ((10, 8), (10, 10), (5, 9), (15, 9), (160, 9)):  # fingerprint bits or capacity off
+            slot_bytes = 1 if bits <= 8 else 2
+            crafted = first + CuckooFilter._LAYER_HEADER.pack(capacity, bits) + bytes(capacity * slot_bytes)
+            with self.subTest(capacity=capacity, bits=bits):
+                self.assertRaises(InitializationError, CuckooFilter.frombytes, crafted)
+        for capacity in (20, 150):  # expansion rates 3 and 16 are valid
+            crafted = first + CuckooFilter._LAYER_HEADER.pack(capacity, 9) + bytes(capacity * 2)
+            self.assertEqual(10 + capacity, CuckooFilter.frombytes(crafted).capacity)
+
+    def test_layers_with_changed_expansion_rate_load(self):
+        """tables added after changing expansion_rate still load"""
+        cko = CuckooFilter(capacity=10)
+        cko.expand()  # +10
+        cko.expansion_rate = 4
+        cko.expand()  # +60
+        cko.expansion_rate = 16
+        cko.expand()  # +1200
+        cko.add("test")
+        loaded = CuckooFilter.frombytes(bytes(cko))
+        self.assertEqual(cko.capacity, loaded.capacity)
+        self.assertEqual(4, loaded.layers)
+        self.assertTrue(loaded.check("test"))
+
     def test_bucket_size_limit(self):
         """bucket_size above the limit raises, from the constructor and from an otherwise valid export"""
         self.assertRaises(InitializationError, CuckooFilter, bucket_size=1025)

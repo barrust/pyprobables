@@ -565,15 +565,25 @@ class CuckooFilter:
             struct.error: If a table header is truncated"""
         offset = self._HEADER.size
         layers: list[CuckooLayer] = []
+        total = 0
         for _ in range(num_layers):
             capacity, bits = self._LAYER_HEADER.unpack_from(data, offset)
             offset += self._LAYER_HEADER.size
+            # each expansion adds a table with one more fingerprint bit (up to 32) and (rate - 1) times the
+            # capacity so far; every export follows this, and it bounds the number of tables by the data size
+            if layers and (
+                bits != min(layers[-1].fingerprint_bits + 1, MAX_FINGERPRINT_BITS)
+                or capacity % total
+                or not 1 <= capacity // total <= MAX_EXPANSION_RATE - 1
+            ):
+                raise ValueError("the tables do not follow the expansion rules")
             end = offset + CuckooLayer.size_in_bytes(capacity, self.bucket_size, bits, self._counting)
             if end > len(data):  # check before allocating the table
                 raise ValueError("the data is truncated")
             layer = self._new_layer(capacity, bits)
             layer.load_bytes(data[offset:end])
             layers.append(layer)
+            total += capacity
             offset = end
         if offset != len(data):
             raise ValueError("unexpected data after the last table")
