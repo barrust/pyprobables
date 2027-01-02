@@ -15,6 +15,8 @@
 * `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
 * The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
 * Count-Min Sketch `query_type` accepts only `'min'`, `'mean'` and `'mean-min'`
+* Count-Min Sketch mean and mean-min estimates match the C library: they round toward zero, are clamped to the int32 range, and no longer return 0 early for empty bins, so a key that was never added can have a negative mean-min estimate
+* Count-Min Sketch `in` is true only when the estimated count is positive (a negative estimate was `in`)
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
 * Functions wrapped with `hash_with_depth_bytes` or `hash_with_depth_int` (including `default_md5` and `default_sha256`) encode text like the other hashes, so a lone surrogate no longer raises; they raise `ValueError` for a negative depth and return no hashes for a depth of 0

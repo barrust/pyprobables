@@ -756,6 +756,55 @@ class TestCountMeanMinSketch(unittest.TestCase):
         self.assertEqual(cms.query_type, "mean-min")
 
 
+class TestMatchesCLibrary(unittest.TestCase):
+    """mean and mean-min give the same estimates as the C library (count-min-sketch)"""
+
+    def test_mean_rounds_toward_zero(self):
+        """C integer division rounds toward zero; Python's // rounded bins summing to -1 down to -1"""
+        cms = CountMeanSketch(width=10, depth=2)
+        cms.add_alt([0, 1], -1)  # row 0 column 0 and row 1 column 1 hold -1
+        self.assertEqual(0, cms.check_alt([0, 0]))  # bins -1 and 0: -1 / 2 is 0 in C
+
+    def test_mean_min_rounds_toward_zero(self):
+        """the noise term rounds toward zero, as in C"""
+        cms = CountMeanMinSketch(width=3, depth=1)
+        cms.add_alt([0], 5)
+        cms.add_alt([1], -3)  # elements_added is 2
+        self.assertEqual(6, cms.check_alt([0]))  # 5 - (2 - 5) / 2: C gives 6, Python's // gave 7
+
+    def test_mean_min_empty_bins(self):
+        """bins with no count still have the noise subtracted, as in C (Python returned 0)"""
+        cms = CountMeanMinSketch(width=10, depth=1)
+        cms.add_alt([1], 21)
+        self.assertEqual(-2, cms.check_alt([0]))  # 0 - 21 / 9
+
+    def test_mean_min_is_clamped(self):
+        """the estimate is clamped to the range of a bin, as in C"""
+        cms = CountMeanMinSketch(width=2, depth=1)
+        cms.add_alt([0], INT32_T_MAX)
+        for _ in range(3):
+            cms.add_alt([1], -INT32_T_MAX)  # elements_added goes to -2 * INT32_T_MAX
+        self.assertEqual(INT32_T_MAX, cms.check_alt([0]))  # 4 * INT32_T_MAX before clamping
+        self.assertEqual(INT32_T_MAX, cms.add_alt([0], 0))
+
+    def test_in_needs_a_positive_estimate(self):
+        """`in` is true only when the estimated count is positive"""
+        cms = CountMinSketch(width=100, depth=3)
+        cms.add("negative", -5)
+        self.assertFalse("negative" in cms)
+        cms.add("positive", 5)
+        self.assertTrue("positive" in cms)
+
+        def column_hash(key, depth=1):  # "never added" uses column 0 of every row, other keys column 1
+            return [0 if key == "never added" else 1] * depth
+
+        cmm = CountMeanMinSketch(width=10, depth=3, hash_function=column_hash)
+        cmm.add("added", 21)
+        self.assertEqual(-2, cmm.check("never added"))  # 0 - 21 / 9, as in C
+        self.assertFalse("never added" in cmm)
+        self.assertTrue("added" in cmm)
+
+
 class TestStreamThreshold(unittest.TestCase):
     """Test the default stream threshold implementation"""
 
