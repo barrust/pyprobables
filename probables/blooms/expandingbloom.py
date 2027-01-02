@@ -5,6 +5,7 @@ URL: https://github.com/barrust/pyprobables
 """
 
 import math
+import operator
 from array import array
 from io import BytesIO, IOBase
 from mmap import mmap
@@ -15,7 +16,7 @@ from struct import error as StructError
 from probables.blooms.bloom import BloomFilter
 from probables.exceptions import InitializationError, RotatingBloomFilterError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
-from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 
 class ExpandingBloomFilter:
@@ -82,6 +83,7 @@ class ExpandingBloomFilter:
         Returns:
             ExpandingBloomFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
         blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load_bytes(b)
@@ -264,10 +266,12 @@ class RotatingBloomFilter(ExpandingBloomFilter):
     Args:
         est_elements (int): The number of estimated elements to be added
         false_positive_rate (float): The desired false positive rate
-        max_queue_size (int): The number used to determine the maximum number of Bloom Filters. \
+        max_queue_size (int): The number used to determine the maximum number of Bloom Filters; at least 1. \
             Total elements added is based on `max_queue_size * est_elements`
         filepath (str): Path to file to load
         hash_function (function): Hashing strategy function to use `hf(key, number)`
+    Raises:
+        InitializationError: If `max_queue_size` is not an integer of at least 1
     Note:
         Initialization order of operations:
             1) Filepath
@@ -285,6 +289,14 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         hash_function: HashFuncT | None = None,
     ) -> None:
         """initialize"""
+        try:  # an integer, including numpy integers, but not a bool or a float
+            valid = not isinstance(max_queue_size, bool) and operator.index(max_queue_size) >= 1
+        except TypeError:
+            valid = False
+        if not valid:  # 0 or less dropped every Bloom Filter, and the first add raised IndexError
+            msg = f"{self.__class__.__name__}: max_queue_size must be an integer of at least 1"
+            raise InitializationError(msg)
+        max_queue_size = operator.index(max_queue_size)
         super().__init__(
             est_elements=est_elements,
             false_positive_rate=false_positive_rate,
@@ -307,6 +319,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         Returns:
             RotatingBloomFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
         blm = cls(est_elements=1, false_positive_rate=0.5, max_queue_size=max_queue_size, hash_function=hash_function)
         blm._load_bytes(b)

@@ -14,7 +14,7 @@ from struct import Struct
 
 from probables.exceptions import CuckooFilterFullError, InitializationError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a
-from probables.utilities import BytesLike, MMap, get_x_bits, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, get_x_bits, is_valid_file, resolve_path
 
 
 class CuckooFilter:
@@ -59,13 +59,9 @@ class CuckooFilter:
         hash_function: SimpleHashT | None = None,
     ):
         """setup the data structure"""
-        valid_prms = (
-            isinstance(capacity, Number)
-            and capacity >= 1
-            and isinstance(bucket_size, Number)
-            and bucket_size >= 1
-            and isinstance(max_swaps, Number)
-            and max_swaps >= 1
+        valid_prms = all(
+            isinstance(val, Number) and math.isfinite(val) and val >= 1  # type: ignore[arg-type]
+            for val in (capacity, bucket_size, max_swaps)
         )
         if not valid_prms:
             msg = "CuckooFilter: capacity, bucket_size, and max_swaps must be an integer greater than 0"
@@ -168,6 +164,7 @@ class CuckooFilter:
         Returns:
             CuckooFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         cku = CuckooFilter(hash_function=hash_function)
         cku._load(b)  # type: ignore
 
@@ -442,6 +439,9 @@ class CuckooFilter:
         """set error rate correctly"""
         # if error rate is provided, use it
         if error_rate is not None:
+            if not isinstance(error_rate, Number) or not math.isfinite(error_rate) or error_rate <= 0:  # type: ignore
+                msg = f"{self.__class__.__name__}: error_rate must be a number greater than 0"
+                raise InitializationError(msg)
             self._error_rate = error_rate
             self._fingerprint_size = self._calc_fingerprint_size()
 

@@ -3,6 +3,14 @@
 ### Unreleased
 
 * Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
+* Fix: `QuotientFilter.merge` checks that the new elements fit before adding any, so a failed merge leaves the filter unchanged (it was partly merged), and `resize()` ends at the quotient asked for (a shrink with `auto_expand` expanded again)
+* Fix: `BloomFilterOnDisk`: setting `elements_added` writes it to the file, as `add` does, so `bytes()` and the file are current
+* `StreamThreshold.meets_threshold` is documented as a snapshot: each key's count from when it was last added or removed; other keys that share its bins can change its estimate since, so use `check(key)` for the current one
+* Fix: every `frombytes` accepts a `memoryview` of any format, such as `memoryview(data).cast("i")`; it measured the data in items instead of bytes, so such a view was rejected or raised `struct.error`
+* Fix: infinite or NaN sizes and error rates raise `InitializationError` in the Bloom filters, Count-Min Sketches and cuckoo filters; they raised `OverflowError` or `ValueError`, and a Count-Min Sketch with an infinite `error_rate` was built with a width of 0
+* Fix: `RotatingBloomFilter` requires a `max_queue_size` of at least 1; since 0.7.4 trims the queue to it, 0 or less dropped every Bloom Filter and `add` raised `IndexError` (0.7.3 treated 0 as 1)
+* Fix: `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
+* Fix: an empty file or a directory as `filepath` is treated like a missing file; it raised `ValueError` or `IsADirectoryError` from the memory map and left the file open
 
 ### Version 0.7.4
 

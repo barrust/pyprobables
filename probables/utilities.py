@@ -17,6 +17,14 @@ from typing import Any, Literal, TypeVar
 BytesLike = bytes | bytearray | memoryview
 
 
+def byte_view(data: BytesLike) -> BytesLike:
+    """BytesLike: `data`, with a memoryview of any format (such as `memoryview(...).cast("i")`) viewed as bytes,
+    so lengths, offsets and slices count bytes"""
+    if isinstance(data, memoryview) and (data.format != "B" or data.ndim != 1):
+        return data.cast("B")
+    return data
+
+
 _FuncT = TypeVar("_FuncT", bound=Callable[..., Any])
 
 
@@ -54,10 +62,12 @@ def is_hex_string(hex_string: str | None) -> bool:
 
 
 def is_valid_file(filepath: str | Path | None) -> bool:
-    """check if the passed filepath exists"""
+    """bool: True if `filepath` is a regular file that is not empty; no export is empty, and a directory
+    cannot be loaded"""
     if filepath is None:
         return False
-    return Path(filepath).expanduser().exists()
+    path = Path(filepath).expanduser()
+    return path.is_file() and path.stat().st_size > 0
 
 
 def resolve_path(filepath: str | Path) -> Path:
@@ -80,7 +90,11 @@ class MMap:
     def __init__(self, path: Path | str):
         self.__p = Path(path)
         self.__f = self.path.open("rb")  # noqa: SIM115
-        self.__m = mmap.mmap(self.__f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            self.__m = mmap.mmap(self.__f.fileno(), 0, access=mmap.ACCESS_READ)
+        except (OSError, ValueError):  # e.g. an empty file; do not leave the file open
+            self.__f.close()
+            raise
         self._closed = False
 
     def __enter__(self) -> mmap.mmap:
@@ -244,11 +258,22 @@ class Bitarray:
         """Convert bytes to a bitarray
 
         Args:
-            data (bytes): Bytes to convert"""
+            data (bytes): Bytes to convert
+        Returns:
+            Bitarray: The bitarray
+        Raises:
+            ValueError: If the data is not a bitarray: its size is not at least 1, or the data is not the
+                bytes its size needs plus the 8 byte footer"""
+        if len(data) < cls._BITARRAY_FOOTER.size:
+            raise ValueError("Bitarray data is too short to hold its size")
         size = cls._BITARRAY_FOOTER.unpack(data[-8:])[0]
-        bitarray = array("B", data[:-8])
-        ba = Bitarray(size)
-        ba._bitarray = bitarray
+        if size < 1 or len(data) - cls._BITARRAY_FOOTER.size != math.ceil(size / 8):
+            # check before allocating: the size in the footer could ask for gigabytes
+            raise ValueError(f"Bitarray data does not match its size of {size} bits")
+        ba = cls.__new__(cls)
+        ba._size = size
+        ba._size_bytes = len(data) - cls._BITARRAY_FOOTER.size
+        ba._bitarray = array("B", data[:-8])
         return ba
 
     def export(self, file: Path | str | IOBase | mmap.mmap) -> None:

@@ -203,7 +203,11 @@ class CountingQuotientFilter:
         return self.check(key) > 0
 
     def __len__(self) -> int:
-        """The number of elements in the filter, counting each time an element was added"""
+        """The number of elements in the filter, counting each time an element was added
+
+        Note:
+            Python limits `len()` to `sys.maxsize`; past that it raises OverflowError, and `elements_added`
+            has the exact number"""
         return self._elements_added
 
     @property

@@ -26,6 +26,94 @@ from tests.utilities import NamedTemporaryFile, _version_tuple, different_hash, 
 DELETE_TEMP_FILES = True
 
 
+class TestNonFiniteSizes(unittest.TestCase):
+    def test_infinite_sizes_raise(self):
+        """infinite or NaN sizes and error rates raise InitializationError (OverflowError, ValueError, or a sketch of
+        width 0)"""
+        from probables import (
+            BloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            HeavyHitters,
+            InitializationError,
+            StreamThreshold,
+        )
+
+        inf, nan = float("inf"), float("nan")
+        cases = {
+            "bloom est_elements": lambda: BloomFilter(inf, 0.1),
+            "cms width": lambda: CountMinSketch(width=inf, depth=2),
+            "cms depth": lambda: CountMinSketch(width=10, depth=inf),
+            "cms error_rate": lambda: CountMinSketch(confidence=0.9, error_rate=inf),
+            "heavy hitters width": lambda: HeavyHitters(width=inf, depth=2),
+            "stream threshold error_rate": lambda: StreamThreshold(confidence=0.9, error_rate=inf),
+            "cuckoo capacity": lambda: CuckooFilter(capacity=inf),
+            "cuckoo bucket_size": lambda: CuckooFilter(bucket_size=inf),
+            "cuckoo max_swaps": lambda: CuckooFilter(max_swaps=inf),
+            "counting cuckoo capacity": lambda: CountingCuckooFilter(capacity=inf),
+            "cuckoo error_rate inf": lambda: CuckooFilter.init_error_rate(inf),
+            "cuckoo error_rate nan": lambda: CuckooFilter.init_error_rate(nan),
+            "cuckoo error_rate 0": lambda: CuckooFilter.init_error_rate(0),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                self.assertRaises(InitializationError, make)
+
+
+class TestEmptyFileOrDirectory(unittest.TestCase):
+    def test_empty_file_or_directory_raises(self):
+        """an empty file or a directory is not loaded: without sizes it raises InitializationError, and it leaves
+        no file open (ValueError and IsADirectoryError, with a leaked handle, before)"""
+        import gc
+        import warnings
+
+        from probables import (
+            BloomFilter,
+            CountingBloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            ExpandingBloomFilter,
+            HyperLogLog,
+            HyperLogLogPlusPlus,
+            InitializationError,
+            RotatingBloomFilter,
+        )
+
+        loaders = [
+            lambda p: BloomFilter(filepath=p),
+            lambda p: CountingBloomFilter(filepath=p),
+            lambda p: ExpandingBloomFilter(filepath=p),
+            lambda p: RotatingBloomFilter(filepath=p),
+            lambda p: CountMinSketch(filepath=p),
+            lambda p: HyperLogLog(filepath=p),
+            lambda p: HyperLogLogPlusPlus(filepath=p),
+            lambda p: CuckooFilter(filepath=p),
+            lambda p: CountingCuckooFilter(filepath=p),
+        ]
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".bin", delete=DELETE_TEMP_FILES) as fobj:
+            for i, load in enumerate(loaders):
+                for path in (fobj.name, os.getcwd()):
+                    with self.subTest(case=i, path=path), warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always", ResourceWarning)
+                        self.assertRaises(InitializationError, load, path)
+                        gc.collect()
+                        self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
+
+    def test_mmap_closes_file_when_mapping_fails(self):
+        """MMap closes its file if the file cannot be mapped"""
+        import gc
+        import warnings
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".bin", delete=DELETE_TEMP_FILES) as fobj:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                self.assertRaises(ValueError, MMap, fobj.name)  # empty files cannot be mapped
+                gc.collect()
+            self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
+
+
 class TestExports(unittest.TestCase):
     def test_every_exception_is_exported(self):
         """every exception class can be imported from probables and is in __all__"""
@@ -55,7 +143,11 @@ class TestProbablesUtilities(unittest.TestCase):
             self.assertFalse(is_valid_file("./file_doesnt_exist.txt"))
             with open(fobj.name, "w"):
                 pass
+            self.assertFalse(is_valid_file(fobj.name))  # empty: no export is empty
+            with open(fobj.name, "w") as out:
+                out.write("x")
             self.assertTrue(is_valid_file(fobj.name))
+            self.assertFalse(is_valid_file(os.getcwd()))  # a directory
 
     def test_get_x_bits(self):
         """test the get x bits function"""
@@ -192,6 +284,25 @@ class TestProbablesUtilities(unittest.TestCase):
             print(i)
             self.assertEqual(nba[i], 0 if i % 3 != 0 else 1)
 
+    def test_bitarray_from_invalid_bytes(self):
+        """bytes that are not a bitarray raise ValueError before allocating (9 bytes allocated 1 GiB)"""
+        footer = Bitarray._BITARRAY_FOOTER
+        cases = [
+            b"\x01\x02",  # shorter than the footer (struct.error)
+            footer.pack(0),  # size 0
+            b"\x00" + footer.pack(8 * 2**30),  # 1 byte of data for 2**33 bits
+            b"\x00" + footer.pack(2**64 - 1),  # MemoryError
+            b"\x00" + footer.pack(100),  # 1 byte of data for 100 bits: the object disagreed with itself
+            bytes(14) + footer.pack(100),  # one byte too many
+        ]
+        for data in cases:
+            with self.subTest(data=data[:12]):
+                self.assertRaises(ValueError, Bitarray.from_bytes, data)
+        ba = Bitarray.from_bytes(bytes(13) + footer.pack(100))
+        self.assertEqual((100, 13), (ba.size, ba.size_bytes))
+        ba.set_bit(99)
+        self.assertEqual(1, ba.check_bit(99))
+
     def test_bitarray_export(self):
         with NamedTemporaryFile() as tmp:
             ba = Bitarray(100)
@@ -281,6 +392,12 @@ class TestProbablesUtilities(unittest.TestCase):
                 with self.subTest(cls=type(obj).__name__, type=convert.__name__):
                     loaded = type(obj).frombytes(convert(data), **kwargs)
                     self.assertEqual(bytes(loaded), data)
+            # a memoryview of wider items counts items, not bytes (it loaded the wrong bytes or raised)
+            for fmt, size in (("b", 1), ("h", 2), ("i", 4), ("Q", 8)):
+                if len(data) % size == 0:
+                    with self.subTest(cls=type(obj).__name__, format=fmt):
+                        loaded = type(obj).frombytes(memoryview(data).cast(fmt), **kwargs)
+                        self.assertEqual(bytes(loaded), data)
 
     def test_deprecated_warns_every_call(self):
         """deprecated warns on every call, names the function, and keeps its name and docstring"""
