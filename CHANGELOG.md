@@ -6,6 +6,7 @@
 * Cuckoo filters use a new layout and export format; exports from earlier versions raise `InitializationError` and must be rebuilt
 * Bloom filters, Count-Min Sketches and HyperLogLogs holding non-ASCII text keys: FNV-1a (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hashes text as UTF-8, matching the C libraries; see the README to read older files
 * Filters built with `default_md5`, `default_sha256` or `hash_with_depth_bytes` on big-endian machines: digests are now read little-endian everywhere
+* `CountingBloomFilter.export_hex()` writes the counts little-endian on every platform (they were in the machine's byte order); hex strings exported on big-endian machines by earlier versions load with the wrong counts
 * `QuotientFilter` and `CountingQuotientFilter` mix the hash and default to 64-bit `fnv_1a` (was `fnv_1a_32`), so `get_hashes()` values change; use `key_hash(key)` to get a key's value for the `*_alt` methods
 
 ***API changes***

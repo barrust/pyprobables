@@ -6,6 +6,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -219,6 +220,22 @@ class TestCountingBloomFilter(unittest.TestCase):
         hex_out = blm.export_hex()
 
         self.assertEqual(hex_out, h_val)
+
+    @unittest.skipUnless(sys.byteorder == "little", "simulates a big-endian host on a little-endian one")
+    def test_cbf_hex_is_the_same_on_big_endian(self):
+        """the counts in the hex string are little-endian on every host (a big-endian host wrote them big-endian)"""
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        for key in ("a", "b", "a"):
+            blm.add(key)
+        expected = blm.export_hex()
+        counts = list(blm._bloom)
+        with mock.patch("probables.blooms.bloom.sys", create=True) as fake_sys:
+            fake_sys.byteorder = "big"
+            blm._bloom.byteswap()  # the counts as a big-endian host holds them in memory
+            self.assertEqual(expected, blm.export_hex())
+            loaded = CountingBloomFilter(hex_string=expected)
+            loaded._bloom.byteswap()  # back to this host's order, to compare
+        self.assertEqual(counts, list(loaded._bloom))
 
     def test_cbf_load_hex(self):
         """test importing a bloom filter from hex value"""

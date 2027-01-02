@@ -7,6 +7,7 @@ URL: https://github.com/barrust/bloom
 import math
 import operator
 import os
+import sys
 from array import array
 from binascii import Error as BinasciiError
 from binascii import hexlify, unhexlify
@@ -295,13 +296,19 @@ class BloomFilter:
         """Export the Bloom Filter as a hex string
 
         Return:
-            str: Hex representation of the Bloom Filter"""
+            str: Hex representation of the Bloom Filter
+        Note:
+            Elements wider than a byte (the counts of a counting Bloom filter) are written little-endian,
+            so the string is the same on every platform"""
         footer_bytes = self._FOOTER_STRUCT_BE.pack(
             self.estimated_elements,
             self.elements_added,
             self.false_positive_rate,
         )
-        bytes_string = hexlify(bytearray(self._bloom[: self.bloom_length])) + hexlify(footer_bytes)
+        elements = array(self._typecode, self._bloom[: self.bloom_length])
+        if elements.itemsize > 1 and sys.byteorder == "big":
+            elements.byteswap()
+        bytes_string = hexlify(elements.tobytes()) + hexlify(footer_bytes)
         return str(bytes_string, "utf-8")
 
     def export(self, file: Path | str | IOBase | mmap) -> None:
@@ -533,6 +540,8 @@ class BloomFilter:
         self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
         self._check_data_size(len(hex_string) // 2, self._FOOTER_STRUCT_BE.size)
         self._bloom = array(self._typecode, unhexlify(hex_string[:-offset]))
+        if self._bloom.itemsize > 1 and sys.byteorder == "big":  # wider elements are stored little-endian
+            self._bloom.byteswap()
         self._els_added = els_added
 
     def _load(
