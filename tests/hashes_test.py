@@ -192,6 +192,7 @@ class TestHashes(unittest.TestCase):
         self.assertEqual(default_blake2b("this is a test"), this_is_a_test[:1])
         self.assertEqual(default_blake2b("this is a test", 0), [])
         self.assertEqual(default_blake2b("é", 3), default_blake2b("é".encode(), 3))
+        self.assertEqual(default_blake2b("\udcff", 3), default_blake2b(b"\xed\xb3\xbf", 3))  # lone surrogate
         self.assertEqual(len(default_blake2b("this is a test", 17)), 17)
         self.assertRaises(ValueError, lambda: default_blake2b("this is a test", -1))
 

@@ -218,7 +218,7 @@ def default_blake2b(key: KeyT, depth: int = 1) -> list[int]:
         The C libraries' READMEs show the matching C function"""
     if depth < 0:
         raise ValueError("depth must be zero or greater")
-    digest = blake2b(key.encode("utf-8") if isinstance(key, str) else key).digest()
+    digest = blake2b(_key_bytes(key)).digest()
     res = list(_BLAKE2B_BLOCK(digest))
     while len(res) < depth:
         digest = blake2b(digest).digest()
