@@ -36,6 +36,7 @@
   * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
   * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports
 * `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
+* Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
 
 ### Version 0.7.4
 
