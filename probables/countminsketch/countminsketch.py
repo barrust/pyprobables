@@ -19,6 +19,12 @@ from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 
+def _c_div(num: int, den: int) -> int:
+    """int: `num / den` rounded toward zero, like C integer division (`//` rounds down)"""
+    quotient = abs(num) // abs(den)
+    return -quotient if (num < 0) != (den < 0) else quotient
+
+
 class CountMinSketch:
     """Simple Count-Min Sketch implementation for use in python;
     It can read and write the same format as the c version
@@ -60,6 +66,7 @@ class CountMinSketch:
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
@@ -74,7 +81,9 @@ class CountMinSketch:
         self.__elements_added = 0
         self.__query_method = self.__min_query
 
-        if filepath is not None and is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
             filepath = resolve_path(filepath)
             self.__load(filepath)
         else:
@@ -141,8 +150,8 @@ class CountMinSketch:
         )
 
     def __contains__(self, key: KeyT) -> bool:
-        """setup the `in` keyword"""
-        return self.check(key) != 0
+        """setup the `in` keyword; True when the estimated count is positive"""
+        return self.check(key) > 0
 
     def __bytes__(self) -> bytes:
         """Export countmin-sketch to `bytes`"""
@@ -151,7 +160,7 @@ class CountMinSketch:
             return f.getvalue()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "CountMinSketch":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "CountMinSketch":
         """
         Args:
             b (BytesLike): The bytes to load as a Count-Min Sketch
@@ -208,13 +217,11 @@ class CountMinSketch:
 
     @property
     def query_type(self) -> str:
-        """str: The name of the query type being used
+        """str: The name of the query type being used: 'min', 'mean' or 'mean-min'
 
         Note:
-            Valid values:
-                * 'min' or None
-                * 'mean'
-                * 'mean-min'"""
+            It can be set to 'min' (or None), 'mean' or 'mean-min', in any case. HeavyHitters and
+            StreamThreshold cannot change it, since their tracked counts depend on it"""
         if self.__query_method == self.__mean_query:
             return "mean"
         if self.__query_method == self.__mean_min_query:
@@ -223,20 +230,29 @@ class CountMinSketch:
 
     @query_type.setter
     def query_type(self, val: str | None):
-        """set to min query Options='min', 'mean', 'mean-min'
-        other values are set to min
+        """set to min query Options='min' (or None), 'mean', 'mean-min'
         setting to mean is converting to a Count-Mean Sketch
-        setting to mean-min is converting to a Count-Mean-Min Sketch"""
-        if val is None:
-            self.__query_method = self.__min_query
-            return
-        val = val.lower()
+        setting to mean-min is converting to a Count-Mean-Min Sketch
+
+        Raises:
+            ValueError: For any other value (it fell back to 'min', hiding typos)"""
+        val = self._normalize_query_type(val)
         if val == "mean":
             self.__query_method = self.__mean_query
         elif val == "mean-min":
             self.__query_method = self.__mean_min_query
         else:
             self.__query_method = self.__min_query
+
+    @staticmethod
+    def _normalize_query_type(val: str | None) -> str:
+        """str: the query type for `val` ('min' for None), or raise ValueError"""
+        if val is None:
+            return "min"
+        query = val.lower() if isinstance(val, str) else val
+        if query not in ("min", "mean", "mean-min"):
+            raise ValueError(f"Count-Min Sketch: query_type must be 'min', 'mean' or 'mean-min', not {val!r}")
+        return query
 
     def clear(self) -> None:
         """Reset the count-min sketch to an empty state"""
@@ -461,27 +477,22 @@ class CountMinSketch:
 
     def __mean_query(self, results: HashResultsT) -> int:
         """generate the mean query"""
-        return sum(results) // self.depth
+        return _c_div(sum(results), self.depth)
 
     def __mean_min_query(self, results: HashResultsT) -> int:
-        """generate the mean-min query"""
-        if not any(results):
-            return 0
+        """generate the mean-min query; the same arithmetic as the C library, so both give the same estimate"""
         meanmin = []
         for t_bin in results:
             if self.width == 1:  # no other columns to estimate the noise from
                 meanmin.append(t_bin)
                 continue
-            diff = self.elements_added - t_bin
-            calc = t_bin - diff // (self.width - 1)
-            meanmin.append(calc)
+            meanmin.append(t_bin - _c_div(self.elements_added - t_bin, self.width - 1))
         meanmin.sort()
         if self.depth % 2 == 0:
-            calc = meanmin[self.depth // 2] + meanmin[self.depth // 2 - 1]
-            res = calc // 2
+            res = _c_div(meanmin[self.depth // 2] + meanmin[self.depth // 2 - 1], 2)
         else:
             res = meanmin[self.depth // 2]
-        return res
+        return min(max(res, INT32_T_MIN), INT32_T_MAX)  # the median can be outside the range of a bin
 
 
 class CountMeanSketch(CountMinSketch):
@@ -513,12 +524,15 @@ class CountMeanSketch(CountMinSketch):
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.query_type = "mean"
 
 
@@ -551,12 +565,15 @@ class CountMeanMinSketch(CountMinSketch):
         self,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.query_type = "mean-min"
 
 
@@ -597,6 +614,7 @@ class HeavyHitters(CountMinSketch):
         num_hitters: int = 100,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
@@ -605,7 +623,9 @@ class HeavyHitters(CountMinSketch):
         if isinstance(num_hitters, bool) or not isinstance(num_hitters, int) or num_hitters < 1:
             msg = "HeavyHitters: num_hitters must be an integer greater than 0"
             raise InitializationError(msg)
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.__top_x = {}  # type: ignore
         self.__top_x_size = 0
         self.__num_hitters = num_hitters
@@ -613,7 +633,7 @@ class HeavyHitters(CountMinSketch):
 
     @classmethod
     def frombytes(  # type: ignore
-        cls, b: BytesLike, num_hitters: int = 100, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, num_hitters: int = 100, hash_function: HashFuncT | None = None
     ) -> "HeavyHitters":
         """
         Args:
@@ -637,6 +657,18 @@ class HeavyHitters(CountMinSketch):
             f"\tNumber Hitters: {self.number_heavy_hitters}\n"
             f"\tNumber Recorded: {self.__top_x_size}"
         )
+
+    @property
+    def query_type(self) -> str:
+        """str: The name of the query type being used; it cannot be changed"""
+        return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
+
+    @query_type.setter
+    def query_type(self, val: str | None):
+        """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
+        if self._normalize_query_type(val) != self.query_type:
+            msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"
+            raise NotSupportedError(msg)
 
     @property
     def heavy_hitters(self) -> dict[str, int]:
@@ -676,10 +708,15 @@ class HeavyHitters(CountMinSketch):
             num_els (int): The number of instances to add
         Returns:
             int: Number of times key has been inserted
+        Raises:
+            NotSupportedError: If num_els is negative; lowering a count is a removal, which the \
+                heavy hitters cannot track
         Note:
             Different key signature than the normal :class:`CountMinSketch`
         Note:
             Override function"""
+        if num_els < 0:
+            raise NotSupportedError("HeavyHitters: num_els cannot be negative, as removing is not supported")
         res = super().add_alt(hashes, num_els)
 
         # Update the heavy hitters. Once full, __smallest is a lower bound on the smallest tracked
@@ -688,8 +725,6 @@ class HeavyHitters(CountMinSketch):
         top_x = self.__top_x
         if key in top_x:  # already tracked: update it
             top_x[key] = res
-            if res < self.__smallest:  # a negative num_els can lower a count
-                self.__smallest = res
         elif self.__top_x_size < self.__num_hitters:  # still have room
             top_x[key] = res
             self.__top_x_size = len(top_x)
@@ -771,6 +806,7 @@ class StreamThreshold(CountMinSketch):
         threshold: int = 100,
         width: int | None = None,
         depth: int | None = None,
+        *,
         confidence: float | None = None,
         error_rate: float | None = None,
         filepath: str | Path | None = None,
@@ -778,13 +814,15 @@ class StreamThreshold(CountMinSketch):
     ) -> None:
         if isinstance(threshold, bool) or not isinstance(threshold, int):
             raise InitializationError("StreamThreshold: threshold must be an integer")
-        super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
+        super().__init__(
+            width, depth, confidence=confidence, error_rate=error_rate, filepath=filepath, hash_function=hash_function
+        )
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
 
     @classmethod
     def frombytes(  # type: ignore
-        cls, b: BytesLike, threshold: int = 100, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, threshold: int = 100, hash_function: HashFuncT | None = None
     ) -> "StreamThreshold":
         """
         Args:
@@ -808,6 +846,18 @@ class StreamThreshold(CountMinSketch):
             f"\tThreshold: {self.threshold}\n"
             f"\tNumber Meeting Threshold: {len(self.__meets_threshold)}"
         )
+
+    @property
+    def query_type(self) -> str:
+        """str: The name of the query type being used; it cannot be changed"""
+        return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
+
+    @query_type.setter
+    def query_type(self, val: str | None):
+        """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
+        if self._normalize_query_type(val) != self.query_type:
+            msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"
+            raise NotSupportedError(msg)
 
     @property
     def meets_threshold(self) -> dict[str, int]:
@@ -858,6 +908,8 @@ class StreamThreshold(CountMinSketch):
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
             self.__meets_threshold[key] = res
+        else:  # a negative num_els can drop a tracked key below the threshold
+            self.__meets_threshold.pop(key, None)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore

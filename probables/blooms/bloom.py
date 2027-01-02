@@ -7,6 +7,7 @@ URL: https://github.com/barrust/bloom
 import math
 import operator
 import os
+import sys
 from array import array
 from binascii import Error as BinasciiError
 from binascii import hexlify, unhexlify
@@ -73,6 +74,7 @@ class BloomFilter:
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         filepath: str | Path | None = None,
         hex_string: str | None = None,
         hash_function: HashFuncT | None = None,
@@ -95,7 +97,9 @@ class BloomFilter:
 
     def _load_init(self, filepath, hash_function, hex_string, est_elements, false_positive_rate):
         """Handle setting params and loading everything as needed"""
-        if is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError("Bloom Filter: failed to load provided file")
             self._load(filepath, hash_function)
         elif hex_string is not None:
             if not is_hex_string(hex_string):
@@ -296,13 +300,19 @@ class BloomFilter:
         """Export the Bloom Filter as a hex string
 
         Return:
-            str: Hex representation of the Bloom Filter"""
+            str: Hex representation of the Bloom Filter
+        Note:
+            Elements wider than a byte (the counts of a counting Bloom filter) are written little-endian,
+            so the string is the same on every platform"""
         footer_bytes = self._FOOTER_STRUCT_BE.pack(
             self.estimated_elements,
             self.elements_added,
             self.false_positive_rate,
         )
-        bytes_string = hexlify(bytearray(self._bloom[: self.bloom_length])) + hexlify(footer_bytes)
+        elements = array(self._typecode, self._bloom[: self.bloom_length])
+        if elements.itemsize > 1 and sys.byteorder == "big":
+            elements.byteswap()
+        bytes_string = hexlify(elements.tobytes()) + hexlify(footer_bytes)
         return str(bytes_string, "utf-8")
 
     def export(self, file: Path | str | IOBase | mmap) -> None:
@@ -343,7 +353,7 @@ class BloomFilter:
             print("const unsigned char bloom[] = {", *data, "};", sep="\n", file=file)
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "BloomFilter":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "BloomFilter":
         """
         Args:
             b (BytesLike): The bytes to load as a Bloom Filter
@@ -363,10 +373,11 @@ class BloomFilter:
         Returns:
             int: Number of elements estimated to be inserted
         Note:
-            Returns -1 if all bits in the Bloom filter are set"""
+            Returns UINT64_T_MAX if all bits in the Bloom filter are set (too many elements to estimate),
+            as the C library does"""
         setbits = self._cnt_number_bits_set()
         if setbits >= self.number_bits:
-            return -1  # not sure this is the "best", but it would signal something is wrong
+            return UINT64_T_MAX
         log_n = math.log(1 - (float(setbits) / float(self.number_bits)))
         tmp = float(self.number_bits) / float(self.number_hashes)
         return int(-1 * tmp * log_n)
@@ -475,14 +486,14 @@ class BloomFilter:
     # More private functions
     @classmethod
     def _get_optimized_params(cls, estimated_elements: int, false_positive_rate: float) -> tuple[float, int, int]:
-        valid_prms = (
-            isinstance(estimated_elements, Number)
-            and math.isfinite(estimated_elements)  # type: ignore[arg-type]
-            and estimated_elements > 0
-        )
+        try:  # an integer, including numpy integers, but not a bool or a float
+            valid_prms = not isinstance(estimated_elements, bool) and operator.index(estimated_elements) > 0
+        except TypeError:
+            valid_prms = False
         if not valid_prms:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             raise InitializationError(msg)
+        estimated_elements = operator.index(estimated_elements)  # so math below works on an int
         valid_prms = isinstance(false_positive_rate, Number) and 0.0 < false_positive_rate < 1.0
         if not valid_prms:
             msg = "Bloom: false positive rate must be between 0.0 and 1.0"
@@ -510,7 +521,7 @@ class BloomFilter:
         n_bits: int,
         hash_func: HashFuncT | None,
     ) -> None:
-        self._est_elements = est_els
+        self._est_elements = operator.index(est_els)
         self._fpr = fpr
         self._bloom_length = math.ceil(n_bits / self._bits_per_elm)
         if hash_func is not None:
@@ -534,6 +545,8 @@ class BloomFilter:
         self._set_values(est_els, fpr, n_hashes, n_bits, hash_function)
         self._check_data_size(len(hex_string) // 2, self._FOOTER_STRUCT_BE.size)
         self._bloom = array(self._typecode, unhexlify(hex_string[:-offset]))
+        if self._bloom.itemsize > 1 and sys.byteorder == "big":  # wider elements are stored little-endian
+            self._bloom.byteswap()
         self._els_added = els_added
 
     def _load(
@@ -616,18 +629,14 @@ class BloomFilterOnDisk(BloomFilter):
         filepath (str): Path to file to load
         est_elements (int): The number of estimated elements to be added
         false_positive_rate (float): The desired false positive rate
-        hex_string (str): Hex based representation to be loaded
         hash_function (function): Hashing strategy function to use \
         `hf(key, number)`
     Returns:
         BloomFilterOnDisk: A Bloom Filter object
-    Raises:
-        NotSupportedError: Loading using a hex string is not supported
     Note:
         Initialization order of operations:
-            1) Estimated elements and false positive rate
-            2) From Hex String
-            3) Only filepath provided
+            1) A non-empty file at filepath is loaded (it is never overwritten)
+            2) Otherwise a new file is created from the estimated elements and false positive rate
     Note:
         The filter keeps its file open: use it in a `with` statement, or call `close()`, to write it to disk
         and release the file
@@ -640,22 +649,21 @@ class BloomFilterOnDisk(BloomFilter):
         filepath: str | Path,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
-        hex_string: str | None = None,
+        *,
         hash_function: HashFuncT | None = None,
     ) -> None:
         # set some things up
         self._filepath = resolve_path(filepath)
         self.__file_pointer: BufferedRandom | None = None
-        super().__init__(est_elements, false_positive_rate, filepath, hex_string, hash_function)
+        super().__init__(est_elements, false_positive_rate, filepath=filepath, hash_function=hash_function)
 
     def _load_init(self, filepath, hash_function, hex_string, est_elements, false_positive_rate):
         """Handle setting params and loading everything as needed"""
         self._type = "regular-on-disk"
         self._on_disk = True
-        if hex_string is not None:
-            msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
-            raise NotSupportedError(msg)
-        if est_elements is not None and false_positive_rate is not None:
+        if is_valid_file(self._filepath) and os.path.getsize(self._filepath) > 0:  # never overwrite a filter
+            self._load(self._filepath, hash_function)
+        elif est_elements is not None and false_positive_rate is not None:
             fpr, n_hashes, n_bits = self._get_optimized_params(est_elements, false_positive_rate)
             self._set_values(est_elements, fpr, n_hashes, n_bits, hash_function)
 
@@ -663,8 +671,6 @@ class BloomFilterOnDisk(BloomFilter):
                 (array(self._typecode, [0]) * self.bloom_length).tofile(filepointer)
                 filepointer.write(self._FOOTER_STRUCT.pack(est_elements, 0, false_positive_rate))
                 filepointer.flush()
-            self._load(self._filepath, hash_function)
-        elif is_valid_file(self._filepath):
             self._load(self._filepath, hash_function)
         else:
             raise InitializationError("Insufficient parameters to set up the On Disk Bloom Filter")
@@ -749,7 +755,7 @@ class BloomFilterOnDisk(BloomFilter):
         self.__write_elements_added()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "BloomFilterOnDisk":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "BloomFilterOnDisk":
         """
         Raises: NotSupportedError
         """

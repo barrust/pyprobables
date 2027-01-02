@@ -184,8 +184,10 @@ Quotient filters provide some useful benefits over Bloom filters including:
 
 A few things to keep in mind:
 
-* The filter uses the lower 32 bits of the hash. A check only matches when all
-  32 bits match, so the false positive rate is about ``elements_added / 2**32``.
+* The filter mixes the hash (the default is the 64 bit ``fnv_1a``), as HyperLogLog
+  does, then uses its lower 32 bits, so any hash function spreads elements evenly.
+  A check only matches when all 32 bits match, so the false positive rate is about
+  ``elements_added / 2**32``.
   It cannot be configured, and it does not change when the filter expands (each
   expansion moves one bit from the remainder to the quotient).
 * Each hash is stored once. Removing an element also removes any other element

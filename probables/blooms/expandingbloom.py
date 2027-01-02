@@ -49,10 +49,14 @@ class ExpandingBloomFilter:
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
     ):
         """initialize"""
+        if filepath is None and (est_elements is None or false_positive_rate is None):
+            msg = f"{self.__class__.__name__}: est_elements and false_positive_rate are required without a filepath"
+            raise InitializationError(msg)
         self._blooms = []  # type: ignore
         self.__fpr = false_positive_rate if false_positive_rate is not None else 0.0
         self.__est_elements = est_elements if est_elements is not None else 100
@@ -64,7 +68,9 @@ class ExpandingBloomFilter:
         else:
             self.__hash_func = default_fnv_1a
 
-        if filepath is not None and is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError(f"{self.__class__.__name__}: failed to load provided file")
             self.__load(filepath)
         else:
             # add in the initial bloom filter!
@@ -75,7 +81,7 @@ class ExpandingBloomFilter:
     _BLOOM_ELEMENT_SIZE = Struct("B").size
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "ExpandingBloomFilter":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "ExpandingBloomFilter":
         """
         Args:
             b (BytesLike): The bytes to load as an Expanding Bloom Filter
@@ -269,6 +275,8 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         max_queue_size (int): The number used to determine the maximum number of Bloom Filters; at least 1. \
             Total elements added is based on `max_queue_size * est_elements`
         filepath (str): Path to file to load
+    Raises:
+        InitializationError: If `max_queue_size` is not an integer of at least 1
         hash_function (function): Hashing strategy function to use `hf(key, number)`
     Raises:
         InitializationError: If `max_queue_size` is not an integer of at least 1
@@ -284,6 +292,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         max_queue_size: int = 10,
         filepath: str | Path | None = None,
         hash_function: HashFuncT | None = None,
@@ -308,7 +317,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
 
     @classmethod
     def frombytes(  # type:ignore
-        cls, b: BytesLike, max_queue_size: int, hash_function: HashFuncT | None = None
+        cls, b: BytesLike, *, max_queue_size: int, hash_function: HashFuncT | None = None
     ) -> "RotatingBloomFilter":
         """
         Args:

@@ -13,7 +13,13 @@ this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
-from probables import BloomFilter, BloomFilterOnDisk, CountingBloomFilter, ExpandingBloomFilter  # noqa: E402
+from probables import (  # noqa: E402
+    BloomFilter,
+    BloomFilterOnDisk,
+    CountingBloomFilter,
+    ExpandingBloomFilter,
+    RotatingBloomFilter,
+)
 from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError  # noqa: E402
 from probables.hashes import hash_with_depth_int  # noqa: E402
@@ -398,13 +404,22 @@ class TestBloomFilter(unittest.TestCase):
         self.assertEqual("this is a test" in blm2, True)
         self.assertEqual("this is not a test" in blm2, False)
 
+    def test_bf_full_union_exports(self):
+        """the union of full filters can be exported (elements_added was -1, which the footer cannot hold)"""
+        blm = BloomFilter(est_elements=10, false_positive_rate=0.5)
+        for i in range(200):
+            blm.add(str(i))
+        union = blm.union(blm)
+        self.assertEqual(union.elements_added, UINT64_T_MAX)
+        self.assertEqual(BloomFilter.frombytes(bytes(union)).elements_added, UINT64_T_MAX)
+
     def test_bf_all_bits_set(self):
         """test inserting too many elements so that the all bits are set"""
         blm = BloomFilter(est_elements=10, false_positive_rate=0.05)
         for i in range(100):
             blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+        # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+        self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
 
     def test_bf_load_invalid_file(self):
         """test importing a bloom filter from an invalid filepath"""
@@ -414,7 +429,7 @@ class TestBloomFilter(unittest.TestCase):
     def test_bf_invalid_params_msg(self):
         """test importing a bloom filter from an invalid filepath msg"""
         filename = "invalid.blm"
-        msg = "Insufficient parameters to set up the Bloom Filter"
+        msg = "Bloom Filter: failed to load provided file"
         try:
             BloomFilter(filepath=filename)
         except InitializationError as ex:
@@ -449,7 +464,7 @@ class TestBloomFilter(unittest.TestCase):
         try:
             runner()
         except InitializationError as ex:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             self.assertEqual(str(ex), msg)
         else:
             self.assertEqual(True, False)
@@ -470,6 +485,27 @@ class TestBloomFilter(unittest.TestCase):
         else:
             self.assertEqual(True, False)
 
+    def test_estimated_els_must_be_an_integer(self):
+        """floats and bools are rejected (10.5 built a filter whose export failed); numpy-style ints work"""
+        for est in (10.5, 10.0, True):
+            with self.subTest(est=est):
+                self.assertRaises(InitializationError, BloomFilter, est_elements=est, false_positive_rate=0.1)
+                self.assertRaises(InitializationError, CountingBloomFilter, est_elements=est, false_positive_rate=0.1)
+
+        class IndexInt:  # behaves like a numpy integer
+            def __index__(self):
+                return 10
+
+        self.assertEqual(BloomFilter(est_elements=IndexInt(), false_positive_rate=0.1).estimated_elements, 10)
+
+    def test_expanding_needs_both_params(self):
+        """Expanding and Rotating Bloom Filters need both sizing parameters (est_elements defaulted to 100)"""
+        for cls in (ExpandingBloomFilter, RotatingBloomFilter):
+            with self.subTest(cls=cls.__name__):
+                self.assertRaises(InitializationError, cls, false_positive_rate=0.01)
+                self.assertRaises(InitializationError, cls, est_elements=10)
+                self.assertRaises(InitializationError, cls)
+
     def test_invalid_estimated_els_2(self):
         """test if invalid estimated elements provided is non numeric"""
 
@@ -481,7 +517,7 @@ class TestBloomFilter(unittest.TestCase):
         try:
             runner()
         except InitializationError as ex:
-            msg = "Bloom: estimated elements must be greater than 0"
+            msg = "Bloom: estimated elements must be an integer greater than 0"
             self.assertEqual(str(ex), msg)
         else:
             self.assertEqual(True, False)
@@ -855,6 +891,17 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             md5_out = hashlib.md5(b).hexdigest()
             self.assertEqual(md5_out, md5_val)
 
+    def test_bfod_reopen_keeps_data(self):
+        """reopening with est_elements and false_positive_rate loads the file (it erased it)"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            blm = BloomFilterOnDisk(fobj.name, est_elements=1000, false_positive_rate=0.01)
+            blm.add("hello")
+            blm.close()
+            blm2 = BloomFilterOnDisk(fobj.name, est_elements=1000, false_positive_rate=0.01)
+            self.assertTrue(blm2.check("hello"))
+            self.assertEqual(blm2.elements_added, 1)
+            blm2.close()
+
     def test_bfod_frombytes(self):
         """test loading an on disk BloomFilter from bytes (raises exception)"""
         with (
@@ -894,26 +941,11 @@ class TestBloomFilterOnDisk(unittest.TestCase):
             hex_out = blm.export_hex()
             self.assertEqual(hex_out, hex_val)
 
-    def test_bfod_load_hex(self):
-        """test that page error is thrown correctly"""
-        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            hex_val = "85f240623b6d9459000000000000000a000000000000000a3d4ccccd"
-            self.assertRaises(
-                NotSupportedError,
-                lambda: BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val),
-            )
-
-    def test_bfod_load_hex_msg(self):
-        """test that page error is thrown correctly"""
+    def test_bfod_no_hex_string(self):
+        """the on disk Bloom Filter has no hex_string parameter (it only ever raised NotSupportedError)"""
         hex_val = "85f240623b6d9459000000000000000a000000000000000a3d4ccccd"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
-            try:
-                BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val)
-            except NotSupportedError as ex:
-                msg = "Loading from hex_string is currently not supported by the on disk Bloom Filter"
-                self.assertEqual(str(ex), msg)
-            else:
-                self.assertEqual(True, False)
+            self.assertRaises(TypeError, lambda: BloomFilterOnDisk(filepath=fobj.name, hex_string=hex_val))
 
     def test_bfod_export_c_header(self):
         """test exporting a c header"""
@@ -1076,8 +1108,8 @@ class TestBloomFilterOnDisk(unittest.TestCase):
         ):
             for i in range(100):
                 blm.add(str(i))
-            # NOTE: this causes an exception when all bits are set
-            self.assertEqual(-1, blm.estimate_elements())
+            # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+            self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
 
 
 class TestBloomFilterReviewFixes(unittest.TestCase):

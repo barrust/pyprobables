@@ -16,7 +16,7 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import HyperLogLog, HyperLogLogPlusPlus  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
-from probables.hashes import fnv_1a, fnv_1a_32  # noqa: E402
+from probables.hashes import fnv_1a_32  # noqa: E402
 from probables.hyperloglog.hllpp_bias_data import (  # noqa: E402
     BIAS_DATA,
     LINEAR_COUNTING_THRESHOLD,
@@ -769,7 +769,11 @@ class TestHyperLogLogPlusPlusMerge(unittest.TestCase):
                 SimilarityError,
                 "Unable to merge HyperLogLogPlusPlus with different precision values",
             ),
-            (HyperLogLogPlusPlus(precision=14, hash_function=fnv_1a), SimilarityError, "Hash functions do not match"),
+            (
+                HyperLogLogPlusPlus(precision=14, hash_function=fnv_1a_32),
+                SimilarityError,
+                "Hash functions do not match",
+            ),
         ]
         for other, error, message in cases:
             with self.subTest(message):

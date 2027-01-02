@@ -25,17 +25,25 @@ def hash_with_depth_bytes(func: HashFuncBytesT | SimpleHashBytesT) -> HashFuncT:
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): 64-bit hashed representation of key
+    Raises:
+        ValueError: If depth is negative
     Note:
-        Arguments shown are as it will be after decorated"""
+        Arguments shown are as it will be after decorated
+    Note:
+        Each hash is the first 8 bytes of a digest read as a little-endian
+        integer, so the results are the same on every platform; text is
+        hashed as UTF-8, like the other hashes"""
 
     @wraps(func)
     def hashing_func(key, depth=1):
         """wrapper function"""
+        if depth < 0:
+            raise ValueError("depth must be zero or greater")
         res = []
-        tmp = key if not isinstance(key, str) else key.encode("utf-8")
+        tmp = _key_bytes(key)
         for idx in range(depth):
             tmp = func(tmp, idx)
-            res.append(unpack("Q", tmp[:8])[0])  # turn into 64 bit number
+            res.append(unpack("<Q", tmp[:8])[0])  # turn into 64 bit number
         return res
 
     return hashing_func
@@ -51,12 +59,18 @@ def hash_with_depth_int(func: HashFuncT | SimpleHashT) -> HashFuncT:
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): 64-bit hashed representation of key
+    Raises:
+        ValueError: If depth is negative
     Note:
         Arguments shown are as it will be after decorated"""
 
     @wraps(func)
     def hashing_func(key, depth=1):
         """wrapper function"""
+        if depth < 0:
+            raise ValueError("depth must be zero or greater")
+        if depth == 0:
+            return []
         res = []
         tmp = func(key, 0)
         res.append(tmp)
@@ -66,6 +80,11 @@ def hash_with_depth_int(func: HashFuncT | SimpleHashT) -> HashFuncT:
         return res
 
     return hashing_func
+
+
+def _key_bytes(key: KeyT) -> bytes:
+    """bytes: the key's bytes; text is hashed as UTF-8, as the C libraries hash the bytes they are given"""
+    return key.encode("utf-8", "surrogatepass") if isinstance(key, str) else key  # type: ignore[return-value]
 
 
 _FNV_64_OFFSET = 14695981039346656037
@@ -105,7 +124,7 @@ def default_fnv_1a(key: KeyT, depth: int = 1) -> list[int]:
         raise ValueError("depth must be zero or greater")
     lanes = _fnv_lanes.get(depth)
     ones, hval, mask, unpack_lanes = lanes if lanes is not None else _fnv_1a_lanes(depth)
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ (t_str * ones)) * _FNV_64_PRIME) & mask
     return list(unpack_lanes(hval.to_bytes(16 * depth, "little"))[::2])
 
@@ -121,7 +140,7 @@ def fnv_1a(key: KeyT, seed: int = 0) -> int:
     Note:
         Uses the lower 64 bits when overflows occur"""
     hval = (_FNV_64_OFFSET + (31 * seed)) & UINT64_T_MAX
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ t_str) * _FNV_64_PRIME) & UINT64_T_MAX
     return hval
 
@@ -158,7 +177,7 @@ def fnv_1a_32(key: KeyT, seed: int = 0) -> int:
     Note:
         Uses the lower 32 bits when overflows occur"""
     hval = (0x811C9DC5 + (31 * seed)) & UINT32_T_MAX
-    for t_str in key if not isinstance(key, str) else map(ord, key):
+    for t_str in _key_bytes(key):
         hval = ((hval ^ t_str) * 0x01000193) & UINT32_T_MAX
     return hval
 
@@ -173,7 +192,8 @@ def default_md5(key: KeyT, *args, **kwargs) -> bytes:
     Returns:
         list(int): List of 64-bit hashed representation of key hashes
     Note:
-        Returns the upper-most 64 bits"""
+        Each hash is the first 8 bytes of a digest, read little-endian; the first
+        digest is of the key and each later one is of the digest before it"""
     return md5(key).digest()  # type: ignore
 
 
@@ -187,7 +207,8 @@ def default_sha256(key: KeyT, *args, **kwargs) -> bytes:
     Returns:
         list(int): List of 64-bit hashed representation of key hashes
     Note:
-        Returns the upper-most 64 bits"""
+        Each hash is the first 8 bytes of a digest, read little-endian; the first
+        digest is of the key and each later one is of the digest before it"""
     return sha256(key).digest()  # type: ignore
 
 
@@ -208,7 +229,7 @@ def default_blake2b(key: KeyT, depth: int = 1) -> list[int]:
         The C libraries' READMEs show the matching C function"""
     if depth < 0:
         raise ValueError("depth must be zero or greater")
-    digest = blake2b(key.encode("utf-8") if isinstance(key, str) else key).digest()
+    digest = blake2b(_key_bytes(key)).digest()
     res = list(_BLAKE2B_BLOCK(digest))
     while len(res) < depth:
         digest = blake2b(digest).digest()

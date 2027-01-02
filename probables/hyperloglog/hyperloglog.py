@@ -46,6 +46,7 @@ class HyperLogLog:
     def __init__(
         self,
         precision: int = 14,
+        *,
         filepath: str | Path | None = None,
         hash_function: SimpleHashT | None = None,
     ) -> None:
@@ -97,7 +98,7 @@ class HyperLogLog:
         return self.cardinality()
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: SimpleHashT | None = None) -> "HyperLogLog":
+    def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLog":
         """Create a HyperLogLog from bytes"""
         b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest precision, so the registers it allocates (16 bytes) cost nothing to replace
@@ -144,12 +145,12 @@ class HyperLogLog:
             return self._hash_function(key, 0)
         return _fmix64(self._hash_function(key, 0))
 
-    def add_alt(self, _hash: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value into the HyperLogLog"""
-        _hash &= UINT64_T_MAX
-        register_idx = _hash >> (64 - self.precision)
+        hash_value &= UINT64_T_MAX
+        register_idx = hash_value >> (64 - self.precision)
         width = 64 - self.precision
-        remaining = _hash & ((1 << width) - 1)
+        remaining = hash_value & ((1 << width) - 1)
         rank = self._rank(remaining, width)
         if rank > self._registers[register_idx]:
             self._registers[register_idx] = rank
@@ -208,7 +209,7 @@ class HyperLogLog:
             raise TypeError("Unable to merge a HyperLogLog with provided type")
         if self.precision != second.precision:
             raise SimilarityError("Unable to merge HyperLogLogs with different precision values")
-        if self._hash_function("test", 0) != second._hash_function("test", 0):
+        if self._hash("test") != second._hash("test"):  # the values the registers come from, after mixing
             raise SimilarityError("Hash functions do not match")
 
         for idx, value in second._register_items():

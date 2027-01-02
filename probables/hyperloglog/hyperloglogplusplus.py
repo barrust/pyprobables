@@ -106,9 +106,9 @@ class HyperLogLogPlusPlus(HyperLogLog):
     def __init__(
         self,
         precision: int = 14,
+        *,
         filepath: str | Path | None = None,
         hash_function: SimpleHashT | None = None,
-        *,
         bias_correction: bool = True,
         sparse_enabled: bool = False,
         sparse_threshold: int | None = None,
@@ -147,7 +147,7 @@ class HyperLogLogPlusPlus(HyperLogLog):
             )
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: SimpleHashT | None = None) -> "HyperLogLogPlusPlus":
+    def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLogPlusPlus":
         """Create a HyperLogLogPlusPlus from bytes"""
         b = byte_view(b)  # count bytes, whatever the memoryview's format
         # sparse at the smallest precision, so nothing is allocated before the data is parsed
@@ -212,12 +212,12 @@ class HyperLogLogPlusPlus(HyperLogLog):
         else:
             super().add(key)
 
-    def add_alt(self, value: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add pre-hashed element. Automatically promotes sparse to dense if needed."""
         if self._is_sparse:
-            self._add_alt_sparse(value)
+            self._add_alt_sparse(hash_value)
         else:
-            super().add_alt(value)
+            super().add_alt(hash_value)
 
     def _add_sparse(self, key: KeyT) -> None:
         """Add element to sparse representation"""
@@ -314,7 +314,7 @@ class HyperLogLogPlusPlus(HyperLogLog):
             raise TypeError("Unable to merge with provided type")
         if self.precision != second.precision:
             raise SimilarityError("Unable to merge HyperLogLogPlusPlus with different precision values")
-        if self._hash_function("test", 0) != second._hash_function("test", 0):
+        if self._hash("test") != second._hash("test"):  # the values the registers come from, after mixing
             raise SimilarityError("Hash functions do not match")
 
         if isinstance(second, HyperLogLogPlusPlus) and second.is_sparse:

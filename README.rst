@@ -240,6 +240,34 @@ of all changes.
 Backward Compatible Changes
 ---------------------------
 
+Files from v0.7.x or below
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Version 0.8.0 hashes text keys as UTF-8; earlier versions hashed their code points.
+ASCII keys hash the same. To keep using a Bloom filter, Count-Min Sketch or
+HyperLogLog that holds other text keys, pass the old hash. Cuckoo filters must be
+rebuilt.
+
+.. code:: python
+
+    from probables import BloomFilter, HyperLogLog
+    from probables.constants import UINT64_T_MAX
+
+    def fnv_1a_v07(key, seed=0):
+        hval = (14695981039346656037 + 31 * seed) & UINT64_T_MAX
+        for char in map(ord, key) if isinstance(key, str) else key:
+            hval = ((hval ^ char) * 1099511628211) & UINT64_T_MAX
+        return hval
+
+    def default_fnv_1a_v07(key, depth=1):
+        return [fnv_1a_v07(key, seed) for seed in range(depth)]
+
+    blm = BloomFilter(filepath="old-file-path.blm", hash_function=default_fnv_1a_v07)
+    hll = HyperLogLog(filepath="old-file-path.hll", hash_function=fnv_1a_v07)
+
+Files from v0.4.1 or below
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 If you are using previously exported probabilistic data structures (v0.4.1 or below)
 and used the default hashing strategy, you will want to use the following code
 to mimic the original default hashing algorithm.

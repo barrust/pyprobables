@@ -26,45 +26,82 @@ from tests.utilities import NamedTemporaryFile, _version_tuple, different_hash, 
 DELETE_TEMP_FILES = True
 
 
-class TestNonFiniteSizes(unittest.TestCase):
-    def test_infinite_sizes_raise(self):
-        """infinite or NaN sizes and error rates raise InitializationError (OverflowError, ValueError, or a sketch of
-        width 0)"""
+class TestKeywordOnlyArguments(unittest.TestCase):
+    def test_only_sizing_arguments_are_positional(self):
+        """arguments after the sizing ones must be named (RotatingBloomFilter(10, 0.1, "/x") set max_queue_size)"""
+        import probables as pb
+
+        b = bytes(pb.BloomFilter(10, 0.1))
+        cases = [
+            lambda: pb.BloomFilter(10, 0.1, "/x"),
+            lambda: pb.CountingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.ExpandingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.RotatingBloomFilter(10, 0.1, "/x"),
+            lambda: pb.BloomFilter.frombytes(b, None),
+            lambda: pb.RotatingBloomFilter.frombytes(b, 5),
+            lambda: pb.CountMinSketch(10, 2, 0.9),
+            lambda: pb.HeavyHitters(5, 10, 2, 0.9),
+            lambda: pb.StreamThreshold(5, 10, 2, 0.9),
+            lambda: pb.CuckooFilter(100, 4),
+            lambda: pb.HyperLogLog(10, None),
+            lambda: pb.QuotientFilter(8, False),
+            lambda: pb.CountingQuotientFilter(8, False),
+        ]
+        for i, make in enumerate(cases):
+            with self.subTest(case=i):
+                self.assertRaises(TypeError, make)
+        self.assertEqual(pb.RotatingBloomFilter(10, 0.1, max_queue_size=5).max_queue_size, 5)
+
+
+class TestHashValueParameter(unittest.TestCase):
+    def test_alt_methods_take_hash_value(self):
+        """the pre-hashed value is `hash_value` everywhere (it was `_hash`, or `value` in HyperLogLogPlusPlus)"""
+        from probables import CountingQuotientFilter, HyperLogLog, HyperLogLogPlusPlus, QuotientFilter
+
+        for sketch in (HyperLogLog(), HyperLogLogPlusPlus()):
+            sketch.add_alt(hash_value=12345)
+            self.assertEqual(len(sketch), 1)
+        qf = QuotientFilter(quotient=8)
+        qf.add_alt(hash_value=12345)
+        self.assertTrue(qf.check_alt(hash_value=12345))
+        qf.remove_alt(hash_value=12345)
+        cqf = CountingQuotientFilter(quotient=8)
+        self.assertEqual(cqf.add_alt(hash_value=12345, num_els=2), 2)
+        self.assertEqual(cqf.check_alt(hash_value=12345), 2)
+        self.assertEqual(cqf.remove_alt(hash_value=12345), 1)
+
+
+class TestMissingFile(unittest.TestCase):
+    def test_missing_filepath_raises(self):
+        """a filepath that does not exist raises, even with sizing parameters (it built an empty object)"""
         from probables import (
             BloomFilter,
-            CountingCuckooFilter,
+            CountingBloomFilter,
             CountMinSketch,
-            CuckooFilter,
+            ExpandingBloomFilter,
             HeavyHitters,
             InitializationError,
+            RotatingBloomFilter,
             StreamThreshold,
         )
 
-        inf, nan = float("inf"), float("nan")
-        cases = {
-            "bloom est_elements": lambda: BloomFilter(inf, 0.1),
-            "cms width": lambda: CountMinSketch(width=inf, depth=2),
-            "cms depth": lambda: CountMinSketch(width=10, depth=inf),
-            "cms error_rate": lambda: CountMinSketch(confidence=0.9, error_rate=inf),
-            "heavy hitters width": lambda: HeavyHitters(width=inf, depth=2),
-            "stream threshold error_rate": lambda: StreamThreshold(confidence=0.9, error_rate=inf),
-            "cuckoo capacity": lambda: CuckooFilter(capacity=inf),
-            "cuckoo bucket_size": lambda: CuckooFilter(bucket_size=inf),
-            "cuckoo max_swaps": lambda: CuckooFilter(max_swaps=inf),
-            "counting cuckoo capacity": lambda: CountingCuckooFilter(capacity=inf),
-            "cuckoo error_rate inf": lambda: CuckooFilter.init_error_rate(inf),
-            "cuckoo error_rate nan": lambda: CuckooFilter.init_error_rate(nan),
-            "cuckoo error_rate 0": lambda: CuckooFilter.init_error_rate(0),
-        }
-        for name, make in cases.items():
-            with self.subTest(name):
+        missing = "/definitely/not/here.blm"
+        cases = [
+            lambda: BloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: CountingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: ExpandingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, filepath=missing),
+            lambda: CountMinSketch(width=10, depth=2, filepath=missing),
+            lambda: HeavyHitters(num_hitters=5, width=10, depth=2, filepath=missing),
+            lambda: StreamThreshold(threshold=5, width=10, depth=2, filepath=missing),
+        ]
+        for i, make in enumerate(cases):
+            with self.subTest(case=i):
                 self.assertRaises(InitializationError, make)
 
-
-class TestEmptyFileOrDirectory(unittest.TestCase):
     def test_empty_file_or_directory_raises(self):
-        """an empty file or a directory is not loaded: without sizes it raises InitializationError, and it leaves
-        no file open (ValueError and IsADirectoryError, with a leaked handle, before)"""
+        """an empty file or a directory raises InitializationError and leaves no file open (ValueError and
+        IsADirectoryError, with a leaked handle, before)"""
         import gc
         import warnings
 
@@ -112,6 +149,41 @@ class TestEmptyFileOrDirectory(unittest.TestCase):
                 self.assertRaises(ValueError, MMap, fobj.name)  # empty files cannot be mapped
                 gc.collect()
             self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
+
+
+class TestNonFiniteSizes(unittest.TestCase):
+    def test_infinite_sizes_raise(self):
+        """infinite or NaN sizes and error rates raise InitializationError (OverflowError, ValueError, or a sketch of
+        width 0)"""
+        from probables import (
+            BloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            HeavyHitters,
+            InitializationError,
+            StreamThreshold,
+        )
+
+        inf, nan = float("inf"), float("nan")
+        cases = {
+            "bloom est_elements": lambda: BloomFilter(inf, 0.1),
+            "cms width": lambda: CountMinSketch(width=inf, depth=2),
+            "cms depth": lambda: CountMinSketch(width=10, depth=inf),
+            "cms error_rate": lambda: CountMinSketch(confidence=0.9, error_rate=inf),
+            "heavy hitters width": lambda: HeavyHitters(width=inf, depth=2),
+            "stream threshold error_rate": lambda: StreamThreshold(confidence=0.9, error_rate=inf),
+            "cuckoo capacity": lambda: CuckooFilter(capacity=inf),
+            "cuckoo bucket_size": lambda: CuckooFilter(bucket_size=inf),
+            "cuckoo max_swaps": lambda: CuckooFilter(max_swaps=inf),
+            "counting cuckoo capacity": lambda: CountingCuckooFilter(capacity=inf),
+            "cuckoo error_rate inf": lambda: CuckooFilter.init_error_rate(inf),
+            "cuckoo error_rate nan": lambda: CuckooFilter.init_error_rate(nan),
+            "cuckoo error_rate 0": lambda: CuckooFilter.init_error_rate(0),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                self.assertRaises(InitializationError, make)
 
 
 class TestExports(unittest.TestCase):

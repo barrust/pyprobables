@@ -9,9 +9,9 @@ from array import array
 from collections.abc import Iterator
 from typing import TextIO
 
-from probables.exceptions import QuotientFilterError
-from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
-from probables.utilities import Bitarray, deprecated
+from probables.exceptions import QuotientFilterError, SimilarityError
+from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
+from probables.utilities import Bitarray
 
 _HASH_MASK = 0xFFFFFFFF  # the quotient and remainder together use 32 bits of the hash
 # the array type code that holds each remainder size; "I" and "L" vary in size by platform
@@ -45,8 +45,10 @@ class QuotientFilter:
     Args:
         quotient (int): The size of the quotient to use
         auto_expand (bool): Automatically expand or not
-        hash_function (function): Hashing strategy function to use `hf(key, number)`;
-            only the lower 32 bits of the hash are used
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
+            its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
+            `get_hashes()` returns, the `*_alt` methods take and `key_hash()` computes. The default is the
+            64 bit `fnv_1a`
     Returns:
         QuotientFilter: The initialized filter
     Raises:
@@ -75,7 +77,7 @@ class QuotientFilter:
     )
 
     def __init__(
-        self, quotient: int = 20, auto_expand: bool = True, hash_function: SimpleHashT | None = None
+        self, quotient: int = 20, *, auto_expand: bool = True, hash_function: SimpleHashT | None = None
     ):  # needs to be parameterized
         quotient = _check_quotient(quotient)
         self.__set_params(quotient, auto_expand, hash_function)
@@ -87,7 +89,7 @@ class QuotientFilter:
         self.__mod_size: int = self._size - 1
         self._elements_added: int = 0
         self._auto_resize: bool = auto_expand
-        self._hash_func: SimpleHashT = fnv_1a_32 if hash_function is None else hash_function  # type: ignore
+        self._hash_func: SimpleHashT = fnv_1a if hash_function is None else hash_function  # type: ignore
         self._max_load_factor: float = 0.85
 
         # ensure we use the smallest type possible to reduce memory wastage
@@ -115,16 +117,6 @@ class QuotientFilter:
     def remainder(self) -> int:
         """int: The size of the remainder, in bits"""
         return self._r
-
-    @property
-    @deprecated("0.8.0", "use `size` for the number of slots, or `len()` for the number of elements")
-    def num_elements(self) -> int:
-        """int: The number of slots in the filter, the same as `size`
-
-        Note:
-            Deprecated; it will be removed in 0.8.0. Use `size` for the number of slots, or `len()`
-            for the number of elements"""
-        return self._size
 
     @property
     def elements_added(self) -> int:
@@ -178,46 +170,48 @@ class QuotientFilter:
             key (str|bytes): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash = self._hash_func(key, 0)
+        _hash = self.key_hash(key)
         self.add_alt(_hash)
 
-    def add_alt(self, _hash: int) -> None:
+    def add_alt(self, hash_value: int) -> None:
         """Add the pre-hashed value to the quotient filter
 
         Args:
-            _hash (int): The element to add
+            hash_value (int): The element to add
         Raises:
             QuotientFilterError: Raised when no locations are available in which to insert"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         if self._contained_at_loc(key_quotient, key_remainder) != -1:
             return
         if self._auto_resize and self.load_factor >= self._max_load_factor:
             self.resize()
-            key_quotient = _hash >> self._r
-            key_remainder = _hash & ((1 << self._r) - 1)
+            key_quotient = hash_value >> self._r
+            key_remainder = hash_value & ((1 << self._r) - 1)
         self._add(key_quotient, key_remainder)
 
-    def remove(self, key: KeyT) -> None:
+    def remove(self, key: KeyT) -> bool:
         """Remove key from the quotient filter
 
         Args:
             key (str|bytes): The element to remove
-        """
-        _hash = self._hash_func(key, 0)
-        self.remove_alt(_hash)
+        Returns:
+            bool: True if it was in the filter and was removed, False if it was not in the filter"""
+        _hash = self.key_hash(key)
+        return self.remove_alt(_hash)
 
-    def remove_alt(self, _hash: int) -> None:
+    def remove_alt(self, hash_value: int) -> bool:
         """Remove the pre-hashed value from the quotient filter
 
         Args:
-            _hash (int): The element to remove
-        """
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
-        self._remove_element(key_quotient, key_remainder)
+            hash_value (int): The element to remove
+        Returns:
+            bool: True if it was in the filter and was removed, False if it was not in the filter"""
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
+        return self._remove_element(key_quotient, key_remainder)
 
     def check(self, key: KeyT) -> bool:
         """Check to see if key is likely in the quotient filter
@@ -226,19 +220,19 @@ class QuotientFilter:
             key (str|bytes): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash = self._hash_func(key, 0)
+        _hash = self.key_hash(key)
         return self.check_alt(_hash)
 
-    def check_alt(self, _hash: int) -> bool:
+    def check_alt(self, hash_value: int) -> bool:
         """Check to see if the pre-calculated hash is likely in the quotient filter
 
         Args:
-            _hash (int): The element to check
+            hash_value (int): The element to check
         Return:
             bool: True if likely encountered, False if definitely not"""
-        _hash &= _HASH_MASK
-        key_quotient = _hash >> self._r
-        key_remainder = _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        key_quotient = hash_value >> self._r
+        key_remainder = hash_value & ((1 << self._r) - 1)
         return self._contained_at_loc(key_quotient, key_remainder) != -1
 
     def hashes(self) -> Iterator[int]:
@@ -271,6 +265,15 @@ class QuotientFilter:
                 cur_quot = queue.pop(0)
 
             yield (cur_quot << self._r) + self._filter[idx]
+
+    def key_hash(self, key: KeyT) -> int:
+        """The hash value of `key`: what the `*_alt` methods take and `get_hashes()` returns
+
+        Args:
+            key (str|bytes): The element to hash
+        Returns:
+            int: The hash function's result for `key`, mixed, lower 32 bits"""
+        return _fmix64(self._hash_func(key, 0)) & _HASH_MASK
 
     def get_hashes(self) -> list[int]:
         """Get the hashes from the quotient filter as a list
@@ -323,14 +326,15 @@ class QuotientFilter:
             second (QuotientFilter): The quotient filter to merge
         Raises:
             TypeError: When `second` is not a QuotientFilter
-            QuotientFilterError: When the hash functions do not match, or the merged elements do not fit and
-                the filter does not expand; the filter is unchanged
+            SimilarityError: When the hash functions do not match
+            QuotientFilterError: When the merged elements do not fit and the filter does not expand; the
+                filter is unchanged
         Note:
             The hashing function between the two filters should match"""
         if not isinstance(second, QuotientFilter):
             raise TypeError("The parameter second must be of type QuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
-            raise QuotientFilterError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
 
         new = [_h for _h in second.hashes() if not self.check_alt(_h)]
         room = (1 << 31) if self._auto_resize else self._size  # expanding stops at a quotient of 31
@@ -454,14 +458,15 @@ class QuotientFilter:
                     self._shift_insert(q, r, orig_start_idx, start_idx, 1)
         self._elements_added += 1
 
-    def _remove_element(self, q: int, r: int) -> None:
+    def _remove_element(self, q: int, r: int) -> bool:
+        """bool: remove the element; False if it is not in the filter"""
         idx = self._contained_at_loc(q, r)
         if idx == -1:
-            return
+            return False
 
         if self._elements_added == self._size:
             self._remove_from_full(q, r)
-            return
+            return True
 
         self._elements_added -= 1
 
@@ -470,7 +475,7 @@ class QuotientFilter:
 
         if self._is_empty_element(next_idx) or self._is_cluster_start(next_idx):
             self._remove_and_clear_bits(idx, q, remove_orig_idx)
-            return
+            return True
 
         min_idx = self._find_cluster_start(idx)
         idx, next_idx = self._handle_first_move(idx, next_idx)
@@ -479,6 +484,7 @@ class QuotientFilter:
         if remove_orig_idx:
             self._is_occupied[q] = 0
         self._fixup_cluster(min_idx, next_idx)
+        return True
 
     def _remove_from_full(self, q: int, r: int) -> None:
         """Remove an element when there is no empty location that would end the shifting"""

@@ -1,5 +1,38 @@
 # PyProbables Changelog
 
+### Version 0.8.0 (unreleased)
+
+***Rebuild required***
+* Cuckoo filters use a new layout and export format; exports from earlier versions raise `InitializationError` and must be rebuilt
+* Bloom filters, Count-Min Sketches and HyperLogLogs holding non-ASCII text keys: FNV-1a (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hashes text as UTF-8, matching the C libraries; see the README to read older files
+* Filters built with `default_md5`, `default_sha256` or `hash_with_depth_bytes` on big-endian machines: digests are now read little-endian everywhere
+* `CountingBloomFilter.export_hex()` writes the counts little-endian on every platform (they were in the machine's byte order); hex strings exported on big-endian machines by earlier versions load with the wrong counts
+* `QuotientFilter` and `CountingQuotientFilter` mix the hash and default to 64-bit `fnv_1a` (was `fnv_1a_32`), so `get_hashes()` values change; use `key_hash(key)` to get a key's value for the `*_alt` methods
+
+***API changes***
+* Only sizing arguments (and `BloomFilterOnDisk`'s `filepath`) are positional; pass everything else by name, e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`
+* A `filepath` that does not exist, is empty, or is a directory raises `InitializationError` (0.7.x built an empty filter or sketch from the sizes given)
+* Bloom filter `est_elements` must be an integer; `ExpandingBloomFilter` and `RotatingBloomFilter` require `est_elements` and `false_positive_rate` unless loading a file
+* `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
+* The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
+* Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, in any case
+* Count-Min Sketch mean and mean-min estimates match the C library: they round toward zero, are clamped to the int32 range, and no longer return 0 early for empty bins, so a key that was never added can have a negative mean-min estimate
+* Count-Min Sketch `in` is true only when the estimated count is positive (a negative estimate was `in`)
+* Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
+* `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
+* `HyperLogLog.merge` and `HyperLogLogPlusPlus.merge` compare the hashes the registers are built from: a hash that gives the same registers as the default (such as `fnv_1a`) now merges, and one that is mixed differently (such as a wrapper around `hll_hash64`) raises `SimilarityError` instead of double counting.
+* Functions wrapped with `hash_with_depth_bytes` or `hash_with_depth_int` (including `default_md5` and `default_sha256`) encode text like the other hashes, so a lone surrogate no longer raises; they raise `ValueError` for a negative depth and return no hashes for a depth of 0
+* `QuotientFilter.num_elements` is removed; use `len()`
+* `QuotientFilter.remove()` returns whether the element was removed (was `None`)
+* `QuotientFilter.merge` and `CountingQuotientFilter.merge` raise `SimilarityError` when the hash functions differ, like the other structures (was `QuotientFilterError`)
+* Cuckoo filters: `load_factor` is a property; `len()` is supported; `CountingCuckooFilter.add()`/`remove()` return the count; custom `hash_function`s are called as `hf(key, 0)` and should return 64 bits; `buckets` returns copies, and `CountingCuckooBin.increment()`/`decrement()` are removed
+
+***Cuckoo filter fixes*** ([#154](https://github.com/barrust/pyprobables/issues/154))
+* The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`), also with short fingerprints: every fingerprint is now equally likely, so `init_error_rate()` may use one more bit
+* `add()`, `remove()` and `check()` no longer confuse elements that share a fingerprint, and fingerprints of 0 survive export
+* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped, and exports whose tables could not come from expanding a filter are rejected
+* The export keeps `auto_expand` and `expansion_rate`; a reloaded filter always expanded, by 2
+
 ### Version 0.7.5
 
 * Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches

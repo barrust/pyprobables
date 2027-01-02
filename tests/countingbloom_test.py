@@ -6,12 +6,14 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingBloomFilter  # noqa: E402
+from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.exceptions import InitializationError, SimilarityError  # noqa: E402
 from tests.utilities import NamedTemporaryFile, calc_file_md5, different_hash  # noqa: E402
 
@@ -190,7 +192,7 @@ class TestCountingBloomFilter(unittest.TestCase):
     def test_cbf_invalid_params_msg(self):
         """test importing a bloom filter from an invalid filepath msg"""
         filename = "invalid.cbm"
-        msg = "Insufficient parameters to set up the Counting Bloom Filter"
+        msg = "Counting Bloom Filter: failed to load provided file"
         try:
             CountingBloomFilter(filepath=filename)
         except InitializationError as ex:
@@ -218,6 +220,22 @@ class TestCountingBloomFilter(unittest.TestCase):
         hex_out = blm.export_hex()
 
         self.assertEqual(hex_out, h_val)
+
+    @unittest.skipUnless(sys.byteorder == "little", "simulates a big-endian host on a little-endian one")
+    def test_cbf_hex_is_the_same_on_big_endian(self):
+        """the counts in the hex string are little-endian on every host (a big-endian host wrote them big-endian)"""
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        for key in ("a", "b", "a"):
+            blm.add(key)
+        expected = blm.export_hex()
+        counts = list(blm._bloom)
+        with mock.patch("probables.blooms.bloom.sys", create=True) as fake_sys:
+            fake_sys.byteorder = "big"
+            blm._bloom.byteswap()  # the counts as a big-endian host holds them in memory
+            self.assertEqual(expected, blm.export_hex())
+            loaded = CountingBloomFilter(hex_string=expected)
+            loaded._bloom.byteswap()  # back to this host's order, to compare
+        self.assertEqual(counts, list(loaded._bloom))
 
     def test_cbf_load_hex(self):
         """test importing a bloom filter from hex value"""
@@ -544,8 +562,18 @@ class TestCountingBloomFilter(unittest.TestCase):
         blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
         for i in range(100):
             blm.add(str(i))
-        # NOTE: this causes an exception when all bits are set
-        self.assertEqual(-1, blm.estimate_elements())
+        # every bit set: too many elements to estimate, UINT64_T_MAX as in the C library (was -1)
+        self.assertEqual(UINT64_T_MAX, blm.estimate_elements())
+
+
+class TestCountingBloomNegativeCounts(unittest.TestCase):
+    def test_negative_num_els_rejected(self):
+        """negative counts raise (add acted as remove, and a large one raised OverflowError partway)"""
+        blm = CountingBloomFilter(est_elements=10, false_positive_rate=0.05)
+        blm.add("x", 3)
+        self.assertRaises(ValueError, blm.add, "x", -2)
+        self.assertRaises(ValueError, blm.remove, "x", -2)
+        self.assertEqual(blm.check("x"), 3)
 
 
 class TestCountingBloomFilterReviewFixes(unittest.TestCase):

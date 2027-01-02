@@ -14,9 +14,20 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import CuckooFilter, CuckooFilterFullError, InitializationError  # noqa: E402
 from probables.hashes import fnv_1a  # noqa: E402
-from tests.utilities import NamedTemporaryFile, calc_file_md5  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, fixed_cuckoo_seed  # noqa: E402
 
 DELETE_TEMP_FILES = True
+
+# these tests depend on where keys land, so they use seed 0 (the layout without a seed); see cuckoo_seed_test.py
+_FIXED_SEED = fixed_cuckoo_seed()
+
+
+def setUpModule():
+    _FIXED_SEED.start()
+
+
+def tearDownModule():
+    _FIXED_SEED.stop()
 
 
 class TestCuckooFilter(unittest.TestCase):
@@ -130,7 +141,7 @@ class TestCuckooFilter(unittest.TestCase):
         def runner():
             """runner"""
             cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=100, auto_expand=False)
-            for i in range(175):
+            for i in range(250):  # more keys than the 200 slots
                 cko.add(str(i))
 
         self.assertRaises(CuckooFilterFullError, runner)
@@ -179,7 +190,7 @@ class TestCuckooFilter(unittest.TestCase):
         """test exception message for full cuckoo filter"""
         try:
             cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=100, auto_expand=False)
-            for i in range(175):
+            for i in range(250):  # more keys than the 200 slots
                 cko.add(str(i))
         except CuckooFilterFullError as ex:
             self.assertEqual(str(ex), "The CuckooFilter is currently full")
@@ -191,37 +202,38 @@ class TestCuckooFilter(unittest.TestCase):
         self.addCleanup(random.setstate, random.getstate())
         random.seed(0)
         cko = CuckooFilter(capacity=4, bucket_size=1, max_swaps=1, auto_expand=False)
-        added = ["k24", "k26", "k2", "k16"]
-        for key in added:
-            cko.add(key)
-        self.assertRaises(CuckooFilterFullError, cko.add, "k32")
+        added = []
+        with self.assertRaises(CuckooFilterFullError):
+            for i in range(10):  # more keys than the 4 slots
+                cko.add(f"k{i}")
+                added.append(f"k{i}")
         self.assertEqual(len(added), cko.elements_added)
         for key in added:
             self.assertTrue(cko.check(key))
 
-    def test_cuckoo_filter_failed_expand_preserves_elements(self):
-        """test that a failed expansion does not remove previously added elements"""
+    def test_cuckoo_filter_expand_keeps_elements(self):
+        """test that expanding a full filter keeps every element and adds a table"""
         self.addCleanup(random.setstate, random.getstate())
-        random.seed(1)
+        random.seed(0)
         cko = CuckooFilter(capacity=4, bucket_size=1, max_swaps=1)
-        added = ["k8", "k36", "k54", "k51", "k7", "k31"]
+        added = [f"k{i}" for i in range(40)]
         for key in added:
             cko.add(key)
-        self.assertEqual(8, cko.capacity)  # an expansion already succeeded
-        self.assertRaises(CuckooFilterFullError, cko.add, "k48")
-        self.assertEqual(8, cko.capacity)  # the failed expansion is rolled back
+        self.assertGreater(cko.layers, 1)
+        self.assertEqual(4 * 2 ** (cko.layers - 1), cko.capacity)
         self.assertEqual(len(added), cko.elements_added)
         for key in added:
             self.assertTrue(cko.check(key))
 
     def test_cuckoo_idx(self):
-        """test that the indexing works correctly for cuckoo filter swap"""
+        """test that either bucket and the fingerprint give the other bucket"""
         cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=5)
-        txt = "this is a test"
-        idx_1, idx_2, fingerprint = cko._generate_fingerprint_info(txt)
-        index_1, index_2 = cko._indicies_from_fingerprint(fingerprint)
-        self.assertEqual(idx_1, index_1)
-        self.assertEqual(idx_2, index_2)
+        layer = cko._layers[0]
+        for txt in ["this is a test"] + [str(i) for i in range(500)]:
+            hash_val = cko._key_hash(txt)
+            fingerprint, idx_1, idx_2 = layer.locate(cko._index_hash(hash_val))
+            self.assertEqual(idx_2, layer.alternate(idx_1, fingerprint))
+            self.assertEqual(idx_1, layer.alternate(idx_2, fingerprint))
 
     def test_cuckoo_filter_check(self):
         """test checking if element in cuckoo filter"""
@@ -262,21 +274,21 @@ class TestCuckooFilter(unittest.TestCase):
     def test_cuckoo_filter_l_fact(self):
         """test the load factor of the cuckoo filter"""
         cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=10)
-        self.assertEqual(cko.load_factor(), 0.0)
+        self.assertEqual(cko.load_factor, 0.0)
         for i in range(50):
             cko.add(str(i))
-        self.assertEqual(cko.load_factor(), 0.25)
+        self.assertEqual(cko.load_factor, 0.25)
         for i in range(50):
             cko.add(str(i + 50))
 
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
     def test_cuckoo_filter_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "1371760d4ee9ccbe83e0144919750140"
+        md5sum = "795129bfc7d877a9d1e5313fde6ee386"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter()
             for i in range(1000):
@@ -287,7 +299,7 @@ class TestCuckooFilter(unittest.TestCase):
 
     def test_cuckoo_filter_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "1371760d4ee9ccbe83e0144919750140"
+        md5sum = "795129bfc7d877a9d1e5313fde6ee386"
         cko = CuckooFilter()
         for i in range(1000):
             cko.add(str(i))
@@ -329,7 +341,7 @@ class TestCuckooFilter(unittest.TestCase):
 
     def test_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "1371760d4ee9ccbe83e0144919750140"
+        md5sum = "795129bfc7d877a9d1e5313fde6ee386"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter()
             for i in range(1000):
@@ -345,7 +357,7 @@ class TestCuckooFilter(unittest.TestCase):
             self.assertEqual(10000, ckf.capacity)
             self.assertEqual(4, ckf.bucket_size)
             self.assertEqual(500, ckf.max_swaps)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_cuckoo_filter_unload(self):
         """test failing to load a saved cuckoo filter"""
@@ -376,7 +388,8 @@ class TestCuckooFilter(unittest.TestCase):
         cko = CuckooFilter(capacity=100, bucket_size=2, max_swaps=100)
         for i in range(375):  # this would fail if it doesn't expand
             cko.add(str(i))
-        self.assertEqual(400, cko.capacity)
+        self.assertGreater(cko.layers, 1)
+        self.assertGreaterEqual(cko.capacity, 200)  # 375 keys need at least 188 buckets of 2
         self.assertEqual(375, cko.elements_added)
         for i in range(375):
             self.assertTrue(cko.check(str(i)))
@@ -507,7 +520,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
         self.assertEqual(2, cko.expansion_rate)
         self.assertEqual(True, cko.auto_expand)
         self.assertEqual(3, cko.fingerprint_size)
-        self.assertEqual(20, cko.fingerprint_size_bits)
+        self.assertEqual(21, cko.fingerprint_size_bits)
         self.assertEqual(0.00001, cko.error_rate)
 
     def test_cuckoo_filter_er_add_check(self):
@@ -536,7 +549,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_cuckoo_filter_er_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "3c693508d1a3acd819310fd0c11dc906"
+        md5sum = "9abdb12988de22a18a26c158fcf79b42"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -547,7 +560,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "3c693508d1a3acd819310fd0c11dc906"
+        md5sum = "9abdb12988de22a18a26c158fcf79b42"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -566,13 +579,13 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
             self.assertEqual(2, ckf.expansion_rate)
             self.assertEqual(True, ckf.auto_expand)
             self.assertEqual(3, ckf.fingerprint_size)
-            self.assertEqual(20, ckf.fingerprint_size_bits)
+            self.assertEqual(21, ckf.fingerprint_size_bits)
             self.assertEqual(0.00001, ckf.error_rate)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "3c693508d1a3acd819310fd0c11dc906"
+        md5sum = "9abdb12988de22a18a26c158fcf79b42"
         cko = CuckooFilter.init_error_rate(0.00001)
         for i in range(1000):
             cko.add(str(i))

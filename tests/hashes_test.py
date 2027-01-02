@@ -2,9 +2,11 @@
 """Unittest class"""
 
 import hashlib
+import struct
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -57,24 +59,38 @@ class TestHashes(unittest.TestCase):
             for depth in (1, 2, 3, 7, 20, 64):
                 self.assertEqual(default_fnv_1a(key, depth), [fnv_1a(key, i) for i in range(depth)], (key, depth))
 
+    def test_text_hashes_as_utf8_bytes(self):
+        """text hashes the same as its UTF-8 bytes (it hashed code points, unlike the C libraries)"""
+        from probables.hashes import fnv_1a_32
+
+        for key in ("é", "café", "ünïcødé ✓ 漢字", "plain ascii"):
+            with self.subTest(key=key):
+                data = key.encode("utf-8")
+                self.assertEqual(fnv_1a(key), fnv_1a(data))
+                self.assertEqual(fnv_1a(key, 3), fnv_1a(data, 3))
+                self.assertEqual(fnv_1a_32(key), fnv_1a_32(data))
+                self.assertEqual(default_fnv_1a(key, 5), default_fnv_1a(data, 5))
+        self.assertIsInstance(fnv_1a("\udcff"), int)  # a lone surrogate still hashes
+
     def test_default_fnv_1a_depth_twelve(self):
-        """pin larger depths, unicode, and bytes to the values from before the single-pass version"""
+        """pin larger depths, unicode, and bytes; the unicode values come from the C bloom library's
+        hashing loop run on the UTF-8 bytes, so Python and C agree"""
         self.assertEqual(default_fnv_1a("", 12), [14695981039346656037 + 31 * i for i in range(12)])
         self.assertEqual(
             default_fnv_1a("ünïcødé ✓ 漢字", 12),
             [
-                661869587831408632,
-                1105060456507249917,
-                13451510071851465150,
-                2520458698514132755,
-                16539991672396879388,
-                272884311637956577,
-                16180252559674269794,
-                6107721969647728727,
-                18195033054970009984,
-                3602708202792784261,
-                5363526213276545158,
-                7553209879961425243,
+                1049975634308769106,
+                17103553069389791375,
+                7083487737984436912,
+                3965419418300700085,
+                17956211332481901550,
+                7093480174089494539,
+                14887447066005698828,
+                4380816915695871905,
+                7406472519830905450,
+                1248508258518943687,
+                6889389424553377832,
+                8635936968976225421,
             ],
         )
         self.assertEqual(
@@ -176,6 +192,7 @@ class TestHashes(unittest.TestCase):
         self.assertEqual(default_blake2b("this is a test"), this_is_a_test[:1])
         self.assertEqual(default_blake2b("this is a test", 0), [])
         self.assertEqual(default_blake2b("é", 3), default_blake2b("é".encode(), 3))
+        self.assertEqual(default_blake2b("\udcff", 3), default_blake2b(b"\xed\xb3\xbf", 3))  # lone surrogate
         self.assertEqual(len(default_blake2b("this is a test", 17)), 17)
         self.assertRaises(ValueError, lambda: default_blake2b("this is a test", -1))
 
@@ -208,6 +225,35 @@ class TestHashes(unittest.TestCase):
         res = my_hash("this is a test", 1)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0], results[0])
+
+    def test_hash_bytes_byte_order(self):
+        """digest-based hashes read the digest little-endian, whatever the host's byte order"""
+        digest = hashlib.sha256(b"this is a test").digest()
+        expected = [int.from_bytes(digest[:8], "little"), int.from_bytes(hashlib.sha256(digest).digest()[:8], "little")]
+
+        def big_endian_unpack(fmt, buffer):
+            """struct.unpack as it behaves on a big-endian host"""
+            return struct.unpack(fmt if fmt[0] in "<>!" else ">" + fmt.lstrip("@="), buffer)
+
+        self.assertEqual(default_sha256("this is a test", 2), expected)
+        with mock.patch("probables.hashes.unpack", big_endian_unpack):
+            self.assertEqual(default_sha256("this is a test", 2), expected)
+
+    def test_decorated_hashes_match_other_hashes(self):
+        """digest-based hashes encode text and check depth like default_fnv_1a and default_blake2b"""
+        for func in (default_md5, default_sha256):
+            self.assertEqual(func("\udcff", 2), func(b"\xed\xb3\xbf", 2))  # lone surrogate, as in fnv_1a
+            self.assertEqual(func("é", 2), func("é".encode(), 2))
+            self.assertEqual([], func("test", 0))
+            self.assertRaises(ValueError, lambda f=func: f("test", -1))
+
+        @hash_with_depth_int
+        def int_hash(key, depth=1):
+            return fnv_1a(key, depth)
+
+        self.assertEqual([], int_hash("test", 0))  # returned one hash
+        self.assertEqual(1, len(int_hash("test", 1)))
+        self.assertRaises(ValueError, lambda: int_hash("test", -1))
 
     def test_hash_ints_decorator(self):
         """test making int hashing strategy with decorator"""

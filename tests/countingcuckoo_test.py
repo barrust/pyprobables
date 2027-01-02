@@ -14,9 +14,20 @@ sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingCuckooFilter, CuckooFilterFullError  # noqa: E402
 from probables.hashes import fnv_1a  # noqa: E402
-from tests.utilities import NamedTemporaryFile, calc_file_md5  # noqa: E402
+from tests.utilities import NamedTemporaryFile, calc_file_md5, fixed_cuckoo_seed  # noqa: E402
 
 DELETE_TEMP_FILES = True
+
+# these tests depend on where keys land, so they use seed 0 (the layout without a seed); see cuckoo_seed_test.py
+_FIXED_SEED = fixed_cuckoo_seed()
+
+
+def setUpModule():
+    _FIXED_SEED.start()
+
+
+def tearDownModule():
+    _FIXED_SEED.stop()
 
 
 class TestCountingCuckooFilter(unittest.TestCase):
@@ -73,13 +84,20 @@ class TestCountingCuckooFilter(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 
         self.assertTrue(cko.check("this is a test"))
         self.assertFalse(cko.check("this is another test"))
         self.assertTrue(cko.check("this is yet another test"))
+
+    def test_c_cuckoo_filter_add_remove_return_counts(self):
+        """add and remove return the count, like the other counting structures (remove returned a bool)"""
+        cko = CountingCuckooFilter()
+        self.assertEqual([cko.add("a") for _ in range(2)], [1, 2])
+        self.assertEqual([cko.remove("a") for _ in range(3)], [1, 0, 0])
+        self.assertEqual(cko.remove("never added"), 0)
 
     def test_c_cuckoo_filter_rmv_miss(self):
         """test removing from the counting cuckoo filter when not present"""
@@ -111,7 +129,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
         def runner():
             """runner"""
             cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=100, auto_expand=False)
-            for i in range(175):
+            for i in range(250):  # more keys than the 200 slots
                 cko.add(str(i))
 
         self.assertRaises(CuckooFilterFullError, runner)
@@ -120,7 +138,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
         """test exception message for full counting cuckoo filter"""
         try:
             cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=100, auto_expand=False)
-            for i in range(175):
+            for i in range(250):  # more keys than the 200 slots
                 cko.add(str(i))
         except CuckooFilterFullError as ex:
             msg = "The CountingCuckooFilter is currently full"
@@ -133,37 +151,39 @@ class TestCountingCuckooFilter(unittest.TestCase):
         self.addCleanup(random.setstate, random.getstate())
         random.seed(0)
         cko = CountingCuckooFilter(capacity=4, bucket_size=1, max_swaps=1, auto_expand=False)
-        added = ["k54", "k24", "k48", "k56"]
-        for key in added:
-            cko.add(key)
-        self.assertRaises(CuckooFilterFullError, cko.add, "k36")
+        added = []
+        with self.assertRaises(CuckooFilterFullError):
+            for i in range(10):  # more keys than the 4 slots
+                cko.add(f"k{i}")
+                added.append(f"k{i}")
         self.assertEqual(len(added), cko.elements_added)
         for key in added:
             self.assertTrue(cko.check(key))
 
-    def test_c_cuckoo_filter_failed_expand_preserves_elements(self):
-        """test that a failed expansion does not remove previously added elements"""
+    def test_c_cuckoo_filter_expand_keeps_elements(self):
+        """test that expanding a full filter keeps every element and count"""
         self.addCleanup(random.setstate, random.getstate())
-        random.seed(15)
-        cko = CountingCuckooFilter(capacity=8, bucket_size=1, max_swaps=2)
-        added = [f"k{i}" for i in range(18)]
+        random.seed(0)
+        cko = CountingCuckooFilter(capacity=4, bucket_size=1, max_swaps=1)
+        added = [f"k{i}" for i in range(40)]
         for key in added:
             cko.add(key)
-        self.assertEqual(32, cko.capacity)  # earlier expansions succeeded
-        self.assertRaises(CuckooFilterFullError, cko.add, "k18")
-        self.assertEqual(32, cko.capacity)  # the failed expansion is rolled back
+            cko.add(key)
+        self.assertGreater(cko.layers, 1)
+        self.assertEqual(80, cko.elements_added)
+        self.assertEqual(40, cko.unique_elements)
         for key in added:
-            self.assertTrue(cko.check(key))
+            self.assertEqual(2, cko.check(key))
 
     def test_c_cuckoo_idx(self):
         """test that the indexing works correctly for counting cuckoo filter
         swap"""
         cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=5)
         txt = "this is a test"
-        idx_1, idx_2, fingerprint = cko._generate_fingerprint_info(txt)
-        index_1, index_2 = cko._indicies_from_fingerprint(fingerprint)
-        self.assertEqual(idx_1, index_1)
-        self.assertEqual(idx_2, index_2)
+        hash_val = cko._key_hash(txt)
+        fingerprint, idx_1, idx_2 = cko._layers[0].locate(cko._index_hash(hash_val))
+        self.assertEqual(idx_2, cko._layers[0].alternate(idx_1, fingerprint))
+        self.assertEqual(idx_1, cko._layers[0].alternate(idx_2, fingerprint))
 
     def test_c_cuckoo_filter_check(self):
         """test checking if element in counting cuckoo filter"""
@@ -205,28 +225,28 @@ class TestCountingCuckooFilter(unittest.TestCase):
     def test_c_cuckoo_filter_l_fact(self):
         """test the load factor of the counting cuckoo filter"""
         cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=10)
-        self.assertEqual(cko.load_factor(), 0.0)
+        self.assertEqual(cko.load_factor, 0.0)
         for i in range(50):
             cko.add(str(i))
-        self.assertEqual(cko.load_factor(), 0.25)
+        self.assertEqual(cko.load_factor, 0.25)
         for i in range(50):
             cko.add(str(i + 50))
 
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
         for i in range(100):
             cko.add(str(i))
         if cko.capacity == 200:  # self expanded
-            self.assertEqual(cko.load_factor(), 0.25)
+            self.assertEqual(cko.load_factor, 0.25)
         else:
-            self.assertEqual(cko.load_factor(), 0.50)
+            self.assertEqual(cko.load_factor, 0.50)
 
     def test_c_cuckoo_filter_export(self):
         """test exporting a counting cuckoo filter"""
-        md5sum = "6a98c2df1ec9fbb4f75f8e6392696b9b"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cck", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
             for i in range(100):
@@ -238,7 +258,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
 
     def test_c_cuckoo_filter_bytes(self):
         """test exporting a counting cuckoo filter"""
-        md5sum = "6a98c2df1ec9fbb4f75f8e6392696b9b"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
         for i in range(100):
             cko.add(str(i))
@@ -281,7 +301,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
 
     def test_c_cuckoo_filter_load(self):
         """test loading a saved counting cuckoo filter"""
-        md5sum = "6a98c2df1ec9fbb4f75f8e6392696b9b"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cck", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
             for i in range(100):
@@ -298,7 +318,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
             self.assertEqual(1000, ckf.capacity)
             self.assertEqual(2, ckf.bucket_size)
             self.assertEqual(500, ckf.max_swaps)
-            self.assertEqual(0.05, ckf.load_factor())
+            self.assertEqual(0.05, ckf.load_factor)
 
     def test_c_cuckoo_filter_expand_els(self):
         """test out the expansion of the counting cuckoo filter"""
@@ -330,7 +350,8 @@ class TestCountingCuckooFilter(unittest.TestCase):
         cko = CountingCuckooFilter(capacity=100, bucket_size=2, max_swaps=100)
         for i in range(375):  # this would fail if it doesn't expand
             cko.add(str(i))
-        self.assertEqual(400, cko.capacity)
+        self.assertGreater(cko.layers, 1)
+        self.assertGreaterEqual(cko.capacity, 200)  # 375 keys need at least 188 buckets of 2
         self.assertEqual(375, cko.elements_added)
         for i in range(375):
             self.assertGreater(cko.check(str(i)), 0)
@@ -339,7 +360,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
         """test the cuckoo bin repr"""
         cko = CountingCuckooFilter(capacity=1, bucket_size=2, max_swaps=100)
         cko.add("this is a test")
-        self.assertEqual("[(fingerprint:4280557824 count:1)]", str(cko.buckets[0]))
+        self.assertRegex(str(cko.buckets[0]), r"^\[\(fingerprint:\d+ count:1\)\]$")
 
     def test_c_cuckoo_filter_str(self):
         """test the str representation of the counting cuckoo filter"""
@@ -371,7 +392,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
         self.assertEqual(2, cko.expansion_rate)
         self.assertEqual(True, cko.auto_expand)
         self.assertEqual(3, cko.fingerprint_size)
-        self.assertEqual(20, cko.fingerprint_size_bits)
+        self.assertEqual(21, cko.fingerprint_size_bits)
         self.assertEqual(0.00001, cko.error_rate)
 
     def test_c_cuckoo_filter_er_add_check(self):
@@ -400,7 +421,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_c_cuckoo_filter_er_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "f68767bd97b21426f5d2315fb38961ad"
+        md5sum = "da2104df57ba91dc07ba9501cb3b6555"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -411,7 +432,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_c_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "88bc3a08bfc967f9ba60e9d57c21207f"
+        md5sum = "3b80aec7d5851eff696135c13b544723"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -431,14 +452,14 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
             self.assertEqual(500, ckf.max_swaps)
             self.assertEqual(2, ckf.expansion_rate)
             self.assertEqual(True, ckf.auto_expand)
-            self.assertEqual(20, ckf.fingerprint_size_bits)
+            self.assertEqual(21, ckf.fingerprint_size_bits)
             self.assertEqual(3, ckf.fingerprint_size)
             self.assertEqual(0.00001, ckf.error_rate)
-            self.assertEqual(0.025, ckf.load_factor())
+            self.assertEqual(0.025, ckf.load_factor)
 
     def test_c_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "f68767bd97b21426f5d2315fb38961ad"
+        md5sum = "da2104df57ba91dc07ba9501cb3b6555"
         cko = CountingCuckooFilter.init_error_rate(0.00001)
         for i in range(1000):
             cko.add(str(i))
@@ -477,7 +498,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
         self.assertEqual(cko.unique_elements, 3)
 
         res = cko.remove("this is another test")
-        self.assertTrue(res)
+        self.assertEqual(res, 0)  # the count after removing its only copy
         self.assertEqual(cko.elements_added, 5)
         self.assertEqual(cko.unique_elements, 2)
 

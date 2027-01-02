@@ -424,3 +424,34 @@ class TestHyperLogLog(unittest.TestCase):
             for i in range(registers):
                 hll.add(str(i))
             self.assertLess(abs(hll.cardinality() - registers) / registers, 0.5)
+
+
+class TestHyperLogLogMergeAndLimits(unittest.TestCase):
+    """merge compares the hashes the registers come from"""
+
+    def test_merge_compares_mixed_hashes(self):
+        """a wrapper around the default hash is mixed again, so it must not merge (the count doubled)"""
+        from probables.hashes import hll_hash64
+
+        def wrapped(key, seed=0):
+            return hll_hash64(key, seed)
+
+        for cls in (HyperLogLog, HyperLogLogPlusPlus):
+            with self.subTest(cls=cls.__name__):
+                default, other = cls(precision=10), cls(precision=10, hash_function=wrapped)
+                for i in range(2000):
+                    default.add(f"k{i}")
+                    other.add(f"k{i}")
+                self.assertRaises(SimilarityError, default.merge, other)
+
+    def test_merge_accepts_hash_with_same_registers(self):
+        """fnv_1a gives the same registers as the default hash, so the two merge (they were refused)"""
+        for cls in (HyperLogLog, HyperLogLogPlusPlus):
+            with self.subTest(cls=cls.__name__):
+                default, other = cls(precision=10), cls(precision=10, hash_function=fnv_1a)
+                for i in range(2000):
+                    default.add(f"k{i}")
+                    other.add(f"k{i}")
+                before = default.cardinality()
+                default.merge(other)
+                self.assertEqual(before, default.cardinality())  # the same keys: nothing new

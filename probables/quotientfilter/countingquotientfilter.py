@@ -11,8 +11,8 @@ import copy
 from array import array
 from collections.abc import Iterator
 
-from probables.exceptions import QuotientFilterError
-from probables.hashes import KeyT, SimpleHashT, fnv_1a_32
+from probables.exceptions import QuotientFilterError, SimilarityError
+from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.quotientfilter.quotientfilter import _check_quotient, _remainder_storage
 from probables.utilities import Bitarray
 
@@ -145,8 +145,10 @@ class CountingQuotientFilter:
     Args:
         quotient (int): The size of the quotient to use, from 3 to 30
         auto_expand (bool): Automatically expand or not
-        hash_function (function): Hashing strategy function to use `hf(key, number)`;
-            only the lower 32 bits of the hash are used
+        hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0;
+            its result is mixed (as HyperLogLog does) and the lower 32 bits are used, the values that
+            `get_hashes()` returns, the `*_alt` methods take and `key_hash()` computes. The default is the
+            64 bit `fnv_1a`
     Returns:
         CountingQuotientFilter: The initialized filter
     Raises:
@@ -176,7 +178,7 @@ class CountingQuotientFilter:
         "_auto_resize",
     )
 
-    def __init__(self, quotient: int = 20, auto_expand: bool = True, hash_function: SimpleHashT | None = None):
+    def __init__(self, quotient: int = 20, *, auto_expand: bool = True, hash_function: SimpleHashT | None = None):
         quotient = _check_quotient(quotient, _MAX_QUOTIENT)
         self._max_load_factor: float = 0.85
         self.__set_params(quotient, auto_expand, hash_function)
@@ -189,7 +191,7 @@ class CountingQuotientFilter:
         self._unique_elements: int = 0
         self._slots_used: int = 0
         self._auto_resize: bool = auto_expand
-        self._hash_func: SimpleHashT = fnv_1a_32 if hash_function is None else hash_function  # type: ignore
+        self._hash_func: SimpleHashT = fnv_1a if hash_function is None else hash_function  # type: ignore
 
         self._bits_per_elm, self._int_type_code = _remainder_storage(self._r)
 
@@ -286,13 +288,13 @@ class CountingQuotientFilter:
         Raises:
             QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
                 available in which to insert"""
-        return self.add_alt(self._hash_func(key, 0), num_els)
+        return self.add_alt(self.key_hash(key), num_els)
 
-    def add_alt(self, _hash: int, num_els: int = 1) -> int:
+    def add_alt(self, hash_value: int, num_els: int = 1) -> int:
         """Add the pre-hashed value to the counting quotient filter
 
         Args:
-            _hash (int): The hash of the element to add
+            hash_value (int): The hash of the element to add
             num_els (int): The number of times to add it
         Returns:
             int: The count of the element after adding it
@@ -300,7 +302,7 @@ class CountingQuotientFilter:
             QuotientFilterError: Raised when num_els is not a positive integer, or when no locations are \
                 available in which to insert"""
         self.__check_num_els(num_els)
-        return self._update(_hash & _HASH_MASK, num_els)
+        return self._update(hash_value & _HASH_MASK, num_els)
 
     def check(self, key: KeyT) -> int:
         """Check how many times the key was likely added
@@ -309,17 +311,17 @@ class CountingQuotientFilter:
             key (str|bytes): The element to check
         Returns:
             int: The count of the element; 0 if it was definitely not added"""
-        return self.check_alt(self._hash_func(key, 0))
+        return self.check_alt(self.key_hash(key))
 
-    def check_alt(self, _hash: int) -> int:
+    def check_alt(self, hash_value: int) -> int:
         """Check how many times the pre-hashed value was likely added
 
         Args:
-            _hash (int): The hash of the element to check
+            hash_value (int): The hash of the element to check
         Returns:
             int: The count of the element; 0 if it was definitely not added"""
-        _hash &= _HASH_MASK
-        quot, rem = _hash >> self._r, _hash & ((1 << self._r) - 1)
+        hash_value &= _HASH_MASK
+        quot, rem = hash_value >> self._r, hash_value & ((1 << self._r) - 1)
         if self._is_occupied[quot] == 0:
             return 0
         slots = self._read_run(self._run_start(quot))
@@ -340,21 +342,21 @@ class CountingQuotientFilter:
             num_els (int): The number of times to remove it; removing more than its count removes it
         Returns:
             int: The count of the element after removing it"""
-        return self.remove_alt(self._hash_func(key, 0), num_els)
+        return self.remove_alt(self.key_hash(key), num_els)
 
-    def remove_alt(self, _hash: int, num_els: int = 1) -> int:
+    def remove_alt(self, hash_value: int, num_els: int = 1) -> int:
         """Remove the pre-hashed value from the counting quotient filter
 
         Args:
-            _hash (int): The hash of the element to remove
+            hash_value (int): The hash of the element to remove
             num_els (int): The number of times to remove it; removing more than its count removes it
         Returns:
             int: The count of the element after removing it"""
         self.__check_num_els(num_els)
-        _hash &= _HASH_MASK
-        if self._is_occupied[_hash >> self._r] == 0:
+        hash_value &= _HASH_MASK
+        if self._is_occupied[hash_value >> self._r] == 0:
             return 0
-        return self._update(_hash, -num_els)
+        return self._update(hash_value, -num_els)
 
     def hashes(self) -> Iterator[tuple[int, int]]:
         """A generator over the hashes in the filter and their counts
@@ -373,6 +375,15 @@ class CountingQuotientFilter:
             for quot, slots in runs:
                 for rem, count in _decode_run(slots, self._r):
                     yield (quot << self._r) | rem, count
+
+    def key_hash(self, key: KeyT) -> int:
+        """The hash value of `key`: what the `*_alt` methods take and `get_hashes()` returns
+
+        Args:
+            key (str|bytes): The element to hash
+        Returns:
+            int: The hash function's result for `key`, mixed, lower 32 bits"""
+        return _fmix64(self._hash_func(key, 0)) & _HASH_MASK
 
     def get_hashes(self) -> list[tuple[int, int]]:
         """Get the hashes in the filter and their counts, sorted by hash
@@ -429,14 +440,15 @@ class CountingQuotientFilter:
             second (CountingQuotientFilter): The filter to merge
         Raises:
             TypeError: When `second` is not a CountingQuotientFilter
-            QuotientFilterError: When the hash functions do not match, or the merged elements do not fit and
-                the filter does not expand; the filter is unchanged
+            SimilarityError: When the hash functions do not match
+            QuotientFilterError: When the merged elements do not fit and the filter does not expand; the filter
+                is unchanged
         Note:
             The hashing function between the two filters should match"""
         if not isinstance(second, CountingQuotientFilter):
             raise TypeError("The parameter second must be of type CountingQuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
-            raise QuotientFilterError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
         entries = list(second.hashes())
         state = self.__save_state(copy_arrays=True)
         try:

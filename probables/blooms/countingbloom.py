@@ -49,13 +49,16 @@ class CountingBloomFilter(BloomFilter):
         self,
         est_elements: int | None = None,
         false_positive_rate: float | None = None,
+        *,
         filepath: str | Path | None = None,
         hex_string: str | None = None,
         hash_function: HashFuncT | None = None,
     ) -> None:
         """setup the basic values needed"""
         self._filepath = None
-        super().__init__(est_elements, false_positive_rate, filepath, hex_string, hash_function)
+        super().__init__(
+            est_elements, false_positive_rate, filepath=filepath, hex_string=hex_string, hash_function=hash_function
+        )
 
     def _load_init(self, filepath, hash_function, hex_string, est_elements, false_positive_rate):
         """Handle setting params and loading everything as needed"""
@@ -63,7 +66,9 @@ class CountingBloomFilter(BloomFilter):
         self._type = "counting"
         self._typecode = "I"
 
-        if is_valid_file(filepath):
+        if filepath is not None:
+            if not is_valid_file(filepath):
+                raise InitializationError("Counting Bloom Filter: failed to load provided file")
             self._filepath = resolve_path(filepath)
             self._load(self._filepath, hash_function)
         elif hex_string is not None:
@@ -82,7 +87,7 @@ class CountingBloomFilter(BloomFilter):
     _IMPT_STRUCT = Struct("I")
 
     @classmethod
-    def frombytes(cls, b: BytesLike, hash_function: HashFuncT | None = None) -> "CountingBloomFilter":
+    def frombytes(cls, b: BytesLike, *, hash_function: HashFuncT | None = None) -> "CountingBloomFilter":
         """
         Args:
             b (BytesLike): the bytes to load as a Counting Bloom Filter
@@ -144,7 +149,11 @@ class CountingBloomFilter(BloomFilter):
             hashes (list): A list of integers representing the key to insert
             num_els (int): Number of times to insert the element
         Returns:
-            int: Maximum number of insertions"""
+            int: Maximum number of insertions
+        Raises:
+            ValueError: If num_els is negative"""
+        if num_els < 0:
+            raise ValueError("Counting Bloom Filter: num_els cannot be negative; use remove")
         # NOTE: an index is incremented each time it appears in the hashes, as in the C version
         #       (https://github.com/barrust/counting_bloom), capped at UINT32_T_MAX
         for k, times in self._index_counts(hashes).items():
@@ -188,7 +197,11 @@ class CountingBloomFilter(BloomFilter):
             hashes (list): A list of integers representing the key to remove
             num_els (int): Number of times to remove the element
         Returns:
-            int: Maximum number of insertions after the removal"""
+            int: Maximum number of insertions after the removal
+        Raises:
+            ValueError: If num_els is negative"""
+        if num_els < 0:
+            raise ValueError("Counting Bloom Filter: num_els cannot be negative; use add")
 
         counts = self._index_counts(hashes)
         # an index appearing more than once loses that many per removal, and indices at
