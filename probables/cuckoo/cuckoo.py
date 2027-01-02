@@ -14,7 +14,7 @@ from struct import Struct
 
 from probables.exceptions import CuckooFilterFullError, InitializationError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a
-from probables.utilities import BytesLike, MMap, get_x_bits, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, get_x_bits, is_valid_file, resolve_path
 
 
 class CuckooFilter:
@@ -168,6 +168,7 @@ class CuckooFilter:
         Returns:
             CuckooFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         cku = CuckooFilter(hash_function=hash_function)
         cku._load(b)  # type: ignore
 

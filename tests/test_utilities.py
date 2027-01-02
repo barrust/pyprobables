@@ -281,6 +281,12 @@ class TestProbablesUtilities(unittest.TestCase):
                 with self.subTest(cls=type(obj).__name__, type=convert.__name__):
                     loaded = type(obj).frombytes(convert(data), **kwargs)
                     self.assertEqual(bytes(loaded), data)
+            # a memoryview of wider items counts items, not bytes (it loaded the wrong bytes or raised)
+            for fmt, size in (("b", 1), ("h", 2), ("i", 4), ("Q", 8)):
+                if len(data) % size == 0:
+                    with self.subTest(cls=type(obj).__name__, format=fmt):
+                        loaded = type(obj).frombytes(memoryview(data).cast(fmt), **kwargs)
+                        self.assertEqual(bytes(loaded), data)
 
     def test_deprecated_warns_every_call(self):
         """deprecated warns on every call, names the function, and keeps its name and docstring"""

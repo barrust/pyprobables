@@ -16,7 +16,7 @@ from struct import error as StructError
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
-from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 
 class CountMinSketch:
@@ -155,6 +155,7 @@ class CountMinSketch:
         Returns:
             CountMinSketch: A count-min sketch object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # build the calling class (so a CountMeanSketch keeps its query type) at the smallest size,
         # as parsing replaces the bins
         cms = cls(width=1, depth=1, hash_function=hash_function)
@@ -618,6 +619,7 @@ class HeavyHitters(CountMinSketch):
         Returns:
             HeavyHitters: A HeavyHitters object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest sketch, as parsing replaces the bins
         hh = cls(width=1, depth=1, num_hitters=num_hitters, hash_function=hash_function)
         hh._parse_bytes(b)
@@ -789,6 +791,7 @@ class StreamThreshold(CountMinSketch):
         Returns:
             StreamThreshold: A StreamThreshold object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest sketch, as parsing replaces the bins
         st = cls(width=1, depth=1, threshold=threshold, hash_function=hash_function)
         st._parse_bytes(b)

@@ -15,7 +15,7 @@ from struct import error as StructError
 from probables.blooms.bloom import BloomFilter
 from probables.exceptions import InitializationError, RotatingBloomFilterError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
-from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 
 class ExpandingBloomFilter:
@@ -82,6 +82,7 @@ class ExpandingBloomFilter:
         Returns:
             ExpandingBloomFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
         blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load_bytes(b)
@@ -307,6 +308,7 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         Returns:
             RotatingBloomFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest filter, so the Bloom Filter it allocates costs nothing to replace
         blm = cls(est_elements=1, false_positive_rate=0.5, max_queue_size=max_queue_size, hash_function=hash_function)
         blm._load_bytes(b)

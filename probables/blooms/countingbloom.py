@@ -13,7 +13,7 @@ from probables.blooms.bloom import BloomFilter
 from probables.constants import UINT32_T_MAX, UINT64_T_MAX
 from probables.exceptions import InitializationError, SimilarityError
 from probables.hashes import HashFuncT, HashResultsT, KeyT
-from probables.utilities import BytesLike, is_hex_string, is_valid_file, resolve_path
+from probables.utilities import BytesLike, byte_view, is_hex_string, is_valid_file, resolve_path
 
 MISMATCH_MSG = "The parameter second must be of type CountingBloomFilter"
 
@@ -90,6 +90,7 @@ class CountingBloomFilter(BloomFilter):
         Returns:
             CountingBloomFilter: A Counting Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         offset = cls._FOOTER_STRUCT.size
         est_els, els_added, fpr, n_hashes, n_bits = cls._parse_footer(cls._FOOTER_STRUCT, bytes(b[-1 * offset :]))
         # the smallest filter, so the array it allocates costs nothing to replace

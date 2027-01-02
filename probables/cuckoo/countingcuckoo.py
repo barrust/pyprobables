@@ -14,7 +14,7 @@ from typing import Union
 from probables.cuckoo.cuckoo import CuckooFilter
 from probables.exceptions import CuckooFilterFullError
 from probables.hashes import KeyT, SimpleHashT
-from probables.utilities import BytesLike, MMap, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, resolve_path
 
 
 class CountingCuckooFilter(CuckooFilter):
@@ -125,6 +125,7 @@ class CountingCuckooFilter(CuckooFilter):
             hash_function (function): Hashing strategy function to use `hf(key, number)`
         Returns:
             CountingCuckooFilter: A Bloom Filter object"""
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         cku = CountingCuckooFilter(hash_function=hash_function)
         cku._load(b)
 

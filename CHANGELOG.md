@@ -6,6 +6,7 @@
 * Fix: `QuotientFilter.merge` checks that the new elements fit before adding any, so a failed merge leaves the filter unchanged (it was partly merged), and `resize()` ends at the quotient asked for (a shrink with `auto_expand` expanded again)
 * Fix: `BloomFilterOnDisk`: setting `elements_added` writes it to the file, as `add` does, so `bytes()` and the file are current
 * Fix: `StreamThreshold.remove` rechecks the other tracked keys, which can share bins with the removed one; they kept their old counts, even below the threshold
+* Fix: every `frombytes` accepts a `memoryview` of any format, such as `memoryview(data).cast("i")`; it measured the data in items instead of bytes, so such a view was rejected or raised `struct.error`
 
 ### Version 0.7.4
 
