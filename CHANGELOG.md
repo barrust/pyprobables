@@ -9,6 +9,7 @@
 * Fix: every `frombytes` accepts a `memoryview` of any format, such as `memoryview(data).cast("i")`; it measured the data in items instead of bytes, so such a view was rejected or raised `struct.error`
 * Fix: infinite or NaN sizes and error rates raise `InitializationError` in the Bloom filters, Count-Min Sketches and cuckoo filters; they raised `OverflowError` or `ValueError`, and a Count-Min Sketch with an infinite `error_rate` was built with a width of 0
 * Fix: `RotatingBloomFilter` requires a `max_queue_size` of at least 1; since 0.7.4 trims the queue to it, 0 or less dropped every Bloom Filter and `add` raised `IndexError` (0.7.3 treated 0 as 1)
+* Fix: `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
 
 ### Version 0.7.4
 

@@ -252,11 +252,22 @@ class Bitarray:
         """Convert bytes to a bitarray
 
         Args:
-            data (bytes): Bytes to convert"""
+            data (bytes): Bytes to convert
+        Returns:
+            Bitarray: The bitarray
+        Raises:
+            ValueError: If the data is not a bitarray: its size is not at least 1, or the data is not the
+                bytes its size needs plus the 8 byte footer"""
+        if len(data) < cls._BITARRAY_FOOTER.size:
+            raise ValueError("Bitarray data is too short to hold its size")
         size = cls._BITARRAY_FOOTER.unpack(data[-8:])[0]
-        bitarray = array("B", data[:-8])
-        ba = Bitarray(size)
-        ba._bitarray = bitarray
+        if size < 1 or len(data) - cls._BITARRAY_FOOTER.size != math.ceil(size / 8):
+            # check before allocating: the size in the footer could ask for gigabytes
+            raise ValueError(f"Bitarray data does not match its size of {size} bits")
+        ba = cls.__new__(cls)
+        ba._size = size
+        ba._size_bytes = len(data) - cls._BITARRAY_FOOTER.size
+        ba._bitarray = array("B", data[:-8])
         return ba
 
     def export(self, file: Path | str | IOBase | mmap.mmap) -> None:

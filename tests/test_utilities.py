@@ -227,6 +227,25 @@ class TestProbablesUtilities(unittest.TestCase):
             print(i)
             self.assertEqual(nba[i], 0 if i % 3 != 0 else 1)
 
+    def test_bitarray_from_invalid_bytes(self):
+        """bytes that are not a bitarray raise ValueError before allocating (9 bytes allocated 1 GiB)"""
+        footer = Bitarray._BITARRAY_FOOTER
+        cases = [
+            b"\x01\x02",  # shorter than the footer (struct.error)
+            footer.pack(0),  # size 0
+            b"\x00" + footer.pack(8 * 2**30),  # 1 byte of data for 2**33 bits
+            b"\x00" + footer.pack(2**64 - 1),  # MemoryError
+            b"\x00" + footer.pack(100),  # 1 byte of data for 100 bits: the object disagreed with itself
+            bytes(14) + footer.pack(100),  # one byte too many
+        ]
+        for data in cases:
+            with self.subTest(data=data[:12]):
+                self.assertRaises(ValueError, Bitarray.from_bytes, data)
+        ba = Bitarray.from_bytes(bytes(13) + footer.pack(100))
+        self.assertEqual((100, 13), (ba.size, ba.size_bytes))
+        ba.set_bit(99)
+        self.assertEqual(1, ba.check_bit(99))
+
     def test_bitarray_export(self):
         with NamedTemporaryFile() as tmp:
             ba = Bitarray(100)
