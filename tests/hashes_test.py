@@ -12,8 +12,10 @@ this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
+from probables import BloomFilter, CountMinSketch  # noqa: E402
 from probables.constants import UINT64_T_MAX  # noqa: E402
 from probables.hashes import (  # noqa: E402
+    default_blake2b,
     default_fnv_1a,
     default_md5,
     default_sha256,
@@ -171,6 +173,37 @@ class TestHashes(unittest.TestCase):
         self.assertEqual(hashes, this_is_a_test)
         hashes = default_sha256("this is also a test", 5)
         self.assertEqual(hashes, this_is_also)
+
+    def test_default_blake2b(self):
+        """test default blake2b algorithm; the values match the C libraries' README example"""
+        this_is_a_test = [
+            10029829589003969889,
+            99492608297016745,
+            5259751117920954639,
+            12055735070376559741,
+            14513453923681688613,
+            14169070774453609878,
+            5164414040052931798,
+            17950792971090123911,
+            2829887589672200917,  # from the second digest
+        ]
+        self.assertEqual(default_blake2b("this is a test", 9), this_is_a_test)
+        self.assertEqual(default_blake2b(b"this is a test", 9), this_is_a_test)
+        self.assertEqual(default_blake2b("this is a test"), this_is_a_test[:1])
+        self.assertEqual(default_blake2b("this is a test", 0), [])
+        self.assertEqual(default_blake2b("é", 3), default_blake2b("é".encode(), 3))
+        self.assertEqual(len(default_blake2b("this is a test", 17)), 17)
+        self.assertRaises(ValueError, lambda: default_blake2b("this is a test", -1))
+
+    def test_default_blake2b_in_structures(self):
+        """default_blake2b works as the hash function of a Bloom filter and a Count-Min Sketch"""
+        blm = BloomFilter(est_elements=100, false_positive_rate=0.01, hash_function=default_blake2b)
+        blm.add("this is a test")
+        self.assertTrue(blm.check("this is a test"))
+        self.assertFalse(blm.check("this is not a test"))
+        cms = CountMinSketch(width=1000, depth=9, hash_function=default_blake2b)
+        cms.add("this is a test", 3)
+        self.assertEqual(cms.check("this is a test"), 3)
 
     def test_hash_bytes_decorator(self):
         """test making bytes hashing strategy with decorator"""
