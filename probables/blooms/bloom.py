@@ -730,6 +730,15 @@ class BloomFilterOnDisk(BloomFilter):
         super().add_alt(hashes)
         self.__write_elements_added()
 
+    @BloomFilter.elements_added.setter  # type: ignore[attr-defined]
+    def elements_added(self, val: int):
+        """set the els added, and write it to the file, as `add` does
+
+        Raises:
+            ValueError: If `val` is not an integer from 0 to UINT64_T_MAX, which the export could not store"""
+        BloomFilter.elements_added.fset(self, val)  # type: ignore[attr-defined]
+        self.__write_elements_added()
+
     def clear(self) -> None:
         """Clear or reset the Bloom Filter on disk"""
         super().clear()
