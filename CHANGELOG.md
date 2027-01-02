@@ -18,6 +18,7 @@
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
 * `QuotientFilter.num_elements` is removed; use `len()`
+* `QuotientFilter.remove()` returns whether the element was removed (was `None`)
 * `QuotientFilter.merge` and `CountingQuotientFilter.merge` raise `SimilarityError` when the hash functions differ, like the other structures (was `QuotientFilterError`)
 * Cuckoo filters: `load_factor` is a property; `len()` is supported; `CountingCuckooFilter.add()`/`remove()` return the count; custom `hash_function`s are called as `hf(key, 0)` and should return 64 bits; `buckets` returns copies, and `CountingCuckooBin.increment()`/`decrement()` are removed
 
