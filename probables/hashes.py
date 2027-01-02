@@ -195,22 +195,17 @@ _BLAKE2B_BLOCK = Struct("<8Q").unpack
 
 
 def default_blake2b(key: KeyT, depth: int = 1) -> list[int]:
-    """BLAKE2b hashing routine; faster than `default_fnv_1a` as it runs in C
+    """The BLAKE2b hashing routine
 
     Args:
-        key (str|bytes): The element to be hashed; text is hashed as UTF-8
+        key (str): The element to be hashed
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): List of size depth hashes
     Raises:
         ValueError: If depth is negative
     Note:
-        The first 64-byte BLAKE2b digest is of the key and each later one is of
-        the digest before it; each digest gives 8 hashes, read as little-endian
-        64-bit integers. A smaller depth gives the first hashes of a larger one
-    Note:
-        The C Bloom filter and Count-Min Sketch libraries can read filters built
-        with this hash when given the matching hash function from their README"""
+        The C libraries' READMEs show the matching C function"""
     if depth < 0:
         raise ValueError("depth must be zero or greater")
     digest = blake2b(key.encode("utf-8") if isinstance(key, str) else key).digest()

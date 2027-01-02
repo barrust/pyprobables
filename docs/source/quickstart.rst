@@ -442,26 +442,14 @@ To use a pre-defined alternative hashing strategy:
 .. code:: python3
 
     >>> from probables import (BloomFilter)
-    >>> from probables.hashes import (default_sha256, default_md5)
+    >>> from probables.hashes import (default_sha256, default_md5, default_blake2b)
     >>> blm = BloomFilter(est_elements=1000, false_positive_rate=0.05,
     ...                   hash_function=default_sha256)
     >>> blm.add('google.com')
     >>> blm.check('facebook.com')  # should return False
     >>> blm.check('google.com')  # should return True
 
-``default_blake2b`` uses the built in BLAKE2b hash and is about three times
-faster than the default FNV-1a hash for Bloom filters and Count-Min Sketches.
-It gives different hashes, so a filter must be read back with the same hash
-function; the C `Bloom filter <https://github.com/barrust/bloom>`__ and
-`Count-Min Sketch <https://github.com/barrust/count-min-sketch>`__ libraries
-show the matching C function in their READMEs.
-
-.. code:: python3
-
-    >>> from probables import (BloomFilter)
-    >>> from probables.hashes import (default_blake2b)
-    >>> blm = BloomFilter(est_elements=1000, false_positive_rate=0.05,
-    ...                   hash_function=default_blake2b)
+``default_blake2b`` is the fastest of these.
 
 Decorators are provided to help make generating hashing strategies easier.
 

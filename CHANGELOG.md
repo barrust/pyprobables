@@ -2,7 +2,7 @@
 
 ### Unreleased
 
-* Add `hashes.default_blake2b`, an optional hash function for Bloom filters and Count-Min Sketches that uses the built in BLAKE2b and is about three times faster than the default `default_fnv_1a`. It is not the default, since it gives different hashes; the C libraries' READMEs show the matching C function
+* Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
 
 ### Version 0.7.4
 
