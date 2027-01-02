@@ -24,7 +24,7 @@ from typing import Union
 from probables.constants import UINT64_T_MAX
 from probables.exceptions import InitializationError, NotSupportedError, SimilarityError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
-from probables.utilities import BytesLike, MMap, is_hex_string, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_hex_string, is_valid_file, resolve_path
 
 MISMATCH_MSG = "The parameter second must be of type BloomFilter or a BloomFilterOnDisk"
 
@@ -202,6 +202,10 @@ class BloomFilter:
             msg = f"{self.__class__.__name__}: elements_added must be an integer from 0 to {UINT64_T_MAX}"
             raise ValueError(msg)
         self._els_added = operator.index(val)
+        self._elements_added_changed()
+
+    def _elements_added_changed(self) -> None:
+        """called after `elements_added` is set; the on disk Bloom Filter writes it to its file"""
 
     @property
     def is_on_disk(self) -> bool:
@@ -357,6 +361,7 @@ class BloomFilter:
         Returns:
             BloomFilter: A Bloom Filter object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest filter, so the array it allocates costs nothing to replace when loading
         blm = cls(est_elements=1, false_positive_rate=0.5, hash_function=hash_function)
         blm._load(b, hash_function=blm.hash_function)
@@ -738,6 +743,10 @@ class BloomFilterOnDisk(BloomFilter):
 
     def add_alt(self, hashes: HashResultsT) -> None:
         super().add_alt(hashes)
+        self.__write_elements_added()
+
+    def _elements_added_changed(self) -> None:
+        """write a new `elements_added` to the file, as `add` does"""
         self.__write_elements_added()
 
     def clear(self) -> None:

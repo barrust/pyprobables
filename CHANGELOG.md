@@ -11,11 +11,9 @@
 
 ***API changes***
 * Only sizing arguments (and `BloomFilterOnDisk`'s `filepath`) are positional; pass everything else by name, e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`
-* A `filepath` that does not exist, is empty, or is a directory raises `InitializationError` (a missing file created an empty filter or sketch, and an empty file or directory raised `ValueError` or `IsADirectoryError` and left the file open)
+* A `filepath` that does not exist, is empty, or is a directory raises `InitializationError` (0.7.x built an empty filter or sketch from the sizes given)
 * Bloom filter `est_elements` must be an integer; `ExpandingBloomFilter` and `RotatingBloomFilter` require `est_elements` and `false_positive_rate` unless loading a file
 * `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
-* `RotatingBloomFilter` `max_queue_size` must be an integer of at least 1 (0 or less dropped every Bloom Filter, and `add` then raised `IndexError`)
-* `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
 * The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
 * Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, in any case
 * Count-Min Sketch mean and mean-min estimates match the C library: they round toward zero, are clamped to the int32 range, and no longer return 0 early for empty bins, so a key that was never added can have a negative mean-min estimate
@@ -35,8 +33,17 @@
 * About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped, and exports whose tables could not come from expanding a filter are rejected
 * The export keeps `auto_expand` and `expansion_rate`; a reloaded filter always expanded, by 2
 
-***Added***
-* `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
+### Version 0.7.5
+
+* Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
+* Fix: `QuotientFilter.merge` checks that the new elements fit before adding any, so a failed merge leaves the filter unchanged (it was partly merged), and `resize()` ends at the quotient asked for (a shrink with `auto_expand` expanded again)
+* Fix: `BloomFilterOnDisk`: setting `elements_added` writes it to the file, as `add` does, so `bytes()` and the file are current
+* `StreamThreshold.meets_threshold` is documented as a snapshot: each key's count from when it was last added or removed; other keys that share its bins can change its estimate since, so use `check(key)` for the current one
+* Fix: every `frombytes` accepts a `memoryview` of any format, such as `memoryview(data).cast("i")`; it measured the data in items instead of bytes, so such a view was rejected or raised `struct.error`
+* Fix: infinite or NaN sizes and error rates raise `InitializationError` in the Bloom filters, Count-Min Sketches and cuckoo filters; they raised `OverflowError` or `ValueError`, and a Count-Min Sketch with an infinite `error_rate` was built with a width of 0
+* Fix: `RotatingBloomFilter` requires a `max_queue_size` of at least 1; since 0.7.4 trims the queue to it, 0 or less dropped every Bloom Filter and `add` raised `IndexError` (0.7.3 treated 0 as 1)
+* Fix: `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
+* Fix: an empty file or a directory as `filepath` is treated like a missing file; it raised `ValueError` or `IsADirectoryError` from the memory map and left the file open
 
 ### Version 0.7.4
 

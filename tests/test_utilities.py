@@ -151,6 +151,41 @@ class TestMissingFile(unittest.TestCase):
             self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
 
 
+class TestNonFiniteSizes(unittest.TestCase):
+    def test_infinite_sizes_raise(self):
+        """infinite or NaN sizes and error rates raise InitializationError (OverflowError, ValueError, or a sketch of
+        width 0)"""
+        from probables import (
+            BloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            HeavyHitters,
+            InitializationError,
+            StreamThreshold,
+        )
+
+        inf, nan = float("inf"), float("nan")
+        cases = {
+            "bloom est_elements": lambda: BloomFilter(inf, 0.1),
+            "cms width": lambda: CountMinSketch(width=inf, depth=2),
+            "cms depth": lambda: CountMinSketch(width=10, depth=inf),
+            "cms error_rate": lambda: CountMinSketch(confidence=0.9, error_rate=inf),
+            "heavy hitters width": lambda: HeavyHitters(width=inf, depth=2),
+            "stream threshold error_rate": lambda: StreamThreshold(confidence=0.9, error_rate=inf),
+            "cuckoo capacity": lambda: CuckooFilter(capacity=inf),
+            "cuckoo bucket_size": lambda: CuckooFilter(bucket_size=inf),
+            "cuckoo max_swaps": lambda: CuckooFilter(max_swaps=inf),
+            "counting cuckoo capacity": lambda: CountingCuckooFilter(capacity=inf),
+            "cuckoo error_rate inf": lambda: CuckooFilter.init_error_rate(inf),
+            "cuckoo error_rate nan": lambda: CuckooFilter.init_error_rate(nan),
+            "cuckoo error_rate 0": lambda: CuckooFilter.init_error_rate(0),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                self.assertRaises(InitializationError, make)
+
+
 class TestExports(unittest.TestCase):
     def test_every_exception_is_exported(self):
         """every exception class can be imported from probables and is in __all__"""
@@ -429,6 +464,12 @@ class TestProbablesUtilities(unittest.TestCase):
                 with self.subTest(cls=type(obj).__name__, type=convert.__name__):
                     loaded = type(obj).frombytes(convert(data), **kwargs)
                     self.assertEqual(bytes(loaded), data)
+            # a memoryview of wider items counts items, not bytes (it loaded the wrong bytes or raised)
+            for fmt, size in (("b", 1), ("h", 2), ("i", 4), ("Q", 8)):
+                if len(data) % size == 0:
+                    with self.subTest(cls=type(obj).__name__, format=fmt):
+                        loaded = type(obj).frombytes(memoryview(data).cast(fmt), **kwargs)
+                        self.assertEqual(bytes(loaded), data)
 
     def test_deprecated_warns_every_call(self):
         """deprecated warns on every call, names the function, and keeps its name and docstring"""

@@ -16,7 +16,7 @@ from struct import error as StructError
 from probables.constants import INT32_T_MAX, INT32_T_MIN, INT64_T_MAX, INT64_T_MIN
 from probables.exceptions import CountMinSketchError, InitializationError, NotSupportedError
 from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
-from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 
 def _c_div(num: int, den: int) -> int:
@@ -88,7 +88,10 @@ class CountMinSketch:
             self.__load(filepath)
         else:
             if width is not None and depth is not None:
-                valid_prms = isinstance(width, Number) and width >= 1 and isinstance(depth, Number) and depth >= 1
+                valid_prms = all(
+                    isinstance(val, Number) and math.isfinite(val) and val >= 1  # type: ignore[arg-type]
+                    for val in (width, depth)
+                )
                 if not valid_prms:
                     msg = "CountMinSketch: width and depth must be greater than 0"
                     raise InitializationError(msg)
@@ -101,6 +104,7 @@ class CountMinSketch:
                     isinstance(confidence, Number)
                     and 0 < confidence < 1
                     and isinstance(error_rate, Number)
+                    and math.isfinite(error_rate)  # an infinite error rate gave a width of 0
                     and error_rate > 0
                 )
                 if not valid_prms:
@@ -164,6 +168,7 @@ class CountMinSketch:
         Returns:
             CountMinSketch: A count-min sketch object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # build the calling class (so a CountMeanSketch keeps its query type) at the smallest size,
         # as parsing replaces the bins
         cms = cls(width=1, depth=1, hash_function=hash_function)
@@ -638,6 +643,7 @@ class HeavyHitters(CountMinSketch):
         Returns:
             HeavyHitters: A HeavyHitters object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest sketch, as parsing replaces the bins
         hh = cls(width=1, depth=1, num_hitters=num_hitters, hash_function=hash_function)
         hh._parse_bytes(b)
@@ -826,6 +832,7 @@ class StreamThreshold(CountMinSketch):
         Returns:
             StreamThreshold: A StreamThreshold object
         """
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest sketch, as parsing replaces the bins
         st = cls(width=1, depth=1, threshold=threshold, hash_function=hash_function)
         st._parse_bytes(b)
@@ -854,10 +861,13 @@ class StreamThreshold(CountMinSketch):
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that meet the required threshold (with value)
+        """dict: Those keys that met the required threshold, with their count, when they were last added or removed
 
         Note:
-            Not settable; a copy, so changing it does not change the sketch"""
+            Not settable; a copy, so changing it does not change the sketch
+        Note:
+            A snapshot: other keys that share a key's bins can change its estimate later, in either direction,
+            without updating it here. Use `check(key)` for the current estimate"""
         return dict(self.__meets_threshold)
 
     @property

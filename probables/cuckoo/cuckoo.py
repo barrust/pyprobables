@@ -17,7 +17,7 @@ from typing import Any
 from probables.cuckoo._layer import MAX_FINGERPRINT_BITS, CuckooLayer, index_hash
 from probables.exceptions import CuckooFilterFullError, InitializationError
 from probables.hashes import KeyT, SimpleHashT, fnv_1a
-from probables.utilities import BytesLike, is_valid_file, resolve_path
+from probables.utilities import BytesLike, byte_view, is_valid_file, resolve_path
 
 # each failed insert tries up to max_swaps kicks, and each kick scans a bucket; the limits keep one
 # add() from running for minutes, including with values read from an untrusted export
@@ -185,6 +185,7 @@ class CuckooFilter:
         Raises:
             InitializationError: If the bytes are not an exported filter of this type, or \
                 `error_rate` is not the error rate stored in it"""
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         cku = cls.__new__(cls)
         cku._configure(hash_function=hash_function)
         cku._load(b)
@@ -428,13 +429,9 @@ class CuckooFilter:
         hash_function: SimpleHashT | None = None,
     ) -> None:
         """validate and set everything but the tables"""
-        valid_prms = (
-            isinstance(capacity, Number)
-            and capacity >= 1  # type: ignore
-            and isinstance(bucket_size, Number)
-            and bucket_size >= 1  # type: ignore
-            and isinstance(max_swaps, Number)
-            and max_swaps >= 1  # type: ignore
+        valid_prms = all(
+            isinstance(val, Number) and math.isfinite(val) and val >= 1  # type: ignore[arg-type]
+            for val in (capacity, bucket_size, max_swaps)
         )
         if not valid_prms:
             msg = f"{self.__class__.__name__}: capacity, bucket_size, and max_swaps must be an integer greater than 0"

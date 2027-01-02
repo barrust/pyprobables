@@ -17,6 +17,14 @@ from typing import Any, Literal, TypeVar
 BytesLike = bytes | bytearray | memoryview
 
 
+def byte_view(data: BytesLike) -> BytesLike:
+    """BytesLike: `data`, with a memoryview of any format (such as `memoryview(...).cast("i")`) viewed as bytes,
+    so lengths, offsets and slices count bytes"""
+    if isinstance(data, memoryview) and (data.format != "B" or data.ndim != 1):
+        return data.cast("B")
+    return data
+
+
 _FuncT = TypeVar("_FuncT", bound=Callable[..., Any])
 
 

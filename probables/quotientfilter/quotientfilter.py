@@ -291,7 +291,10 @@ class QuotientFilter:
             If `None` is provided, the quotient filter will double in size (quotient + 1)
         Raises:
             QuotientFilterError: When the new quotient will not accommodate the elements already added,
-                or when expanding a filter that already has a quotient of 31"""
+                or when expanding a filter that already has a quotient of 31
+        Note:
+            The filter has exactly the new quotient afterwards, even if that is over its `max_load_factor`;
+            with `auto_expand`, the next add expands it"""
         if quotient is None:
             if self._q == 31:
                 raise QuotientFilterError(
@@ -306,11 +309,15 @@ class QuotientFilter:
         hashes = self.get_hashes()
 
         max_load_factor = self._max_load_factor
-        self.__set_params(quotient, self._auto_resize, self._hash_func)
+        auto_expand = self._auto_resize
+        # re-add without expanding, or a shrink over the load factor would expand again (the check above
+        # makes sure everything fits)
+        self.__set_params(quotient, False, self._hash_func)
         self._max_load_factor = max_load_factor
 
         for _h in hashes:
             self.add_alt(_h)
+        self._auto_resize = auto_expand
 
     def merge(self, second: "QuotientFilter") -> None:
         """Merge the `second` quotient filter into the first
@@ -320,16 +327,22 @@ class QuotientFilter:
         Raises:
             TypeError: When `second` is not a QuotientFilter
             SimilarityError: When the hash functions do not match
+            QuotientFilterError: When the merged elements do not fit and the filter does not expand; the
+                filter is unchanged
         Note:
-            The hashing function between the two filters should match
-        Note:
-            Errors can occur if the quotient filter being inserted into does not expand (i.e., auto_expand=False)"""
+            The hashing function between the two filters should match"""
         if not isinstance(second, QuotientFilter):
             raise TypeError("The parameter second must be of type QuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
             raise SimilarityError("Hash functions do not match")
 
-        for _h in second.hashes():
+        new = [_h for _h in second.hashes() if not self.check_alt(_h)]
+        room = (1 << 31) if self._auto_resize else self._size  # expanding stops at a quotient of 31
+        if self._elements_added + len(new) > room:  # check first, so a failed merge changes nothing
+            raise QuotientFilterError(
+                f"Unable to merge; {len(new)} new elements do not fit in the {room - self._elements_added} free slots"
+            )
+        for _h in new:
             self.add_alt(_h)
 
     def clear(self) -> None:

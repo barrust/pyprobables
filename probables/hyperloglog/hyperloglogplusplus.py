@@ -20,7 +20,7 @@ from probables.hyperloglog.hllpp_bias_data import (
     RAW_ESTIMATE_DATA,
 )
 from probables.hyperloglog.hyperloglog import HyperLogLog
-from probables.utilities import BytesLike, resolve_path
+from probables.utilities import BytesLike, byte_view, resolve_path
 
 # Sparse entries hold a register index at SPARSE_PRECISION bits and its rank, packed as
 # (index << 6) | rank in an unsigned 32-bit integer (Heule et al. 2013, Section 5.3).
@@ -149,6 +149,7 @@ class HyperLogLogPlusPlus(HyperLogLog):
     @classmethod
     def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLogPlusPlus":
         """Create a HyperLogLogPlusPlus from bytes"""
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # sparse at the smallest precision, so nothing is allocated before the data is parsed
         hllpp = cls(precision=4, hash_function=hash_function, sparse_enabled=True)
         hllpp._parse_bytes(b)

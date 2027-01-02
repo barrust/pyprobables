@@ -11,7 +11,7 @@ from struct import error as StructError
 from probables.constants import UINT64_T_MAX
 from probables.exceptions import InitializationError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, hll_hash64
-from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
+from probables.utilities import BytesLike, MMap, byte_view, is_valid_file, resolve_path
 
 # 2^-rank for every possible register value, so the estimate sums table lookups in C
 INVERSE_POWERS_OF_TWO = tuple(math.ldexp(1.0, -rank) for rank in range(256))
@@ -100,6 +100,7 @@ class HyperLogLog:
     @classmethod
     def frombytes(cls, b: BytesLike, *, hash_function: SimpleHashT | None = None) -> "HyperLogLog":
         """Create a HyperLogLog from bytes"""
+        b = byte_view(b)  # count bytes, whatever the memoryview's format
         # the smallest precision, so the registers it allocates (16 bytes) cost nothing to replace
         hll = cls(precision=4, hash_function=hash_function)
         hll._parse_bytes(b)

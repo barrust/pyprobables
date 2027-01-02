@@ -1234,6 +1234,18 @@ class TestElementsAddedSetter(unittest.TestCase):
         self.assertEqual(blm.elements_added, 5)
         self.assertEqual(BloomFilter.frombytes(bytes(blm)).elements_added, 5)
 
+    def test_on_disk_setter_writes_the_file(self):
+        """on disk, setting elements_added updates bytes() and the file, as add does (bytes() kept the old value)"""
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".blm", delete=DELETE_TEMP_FILES) as fobj:
+            with BloomFilterOnDisk(fobj.name, est_elements=10, false_positive_rate=0.05) as blm:
+                blm.add("this is a test")
+                blm.elements_added = 7
+                self.assertEqual(7, BloomFilter.frombytes(bytes(blm)).elements_added)
+                with self.assertRaises(ValueError):
+                    blm.elements_added = -1
+                self.assertEqual(7, blm.elements_added)
+            self.assertEqual(7, BloomFilter(filepath=fobj.name).elements_added)
+
 
 class TestBloomFilterOnDiskExport(unittest.TestCase):
     def test_bfod_export_file_object(self):

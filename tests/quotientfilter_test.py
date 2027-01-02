@@ -282,6 +282,37 @@ class TestQuotientFilter(unittest.TestCase):
         self.assertTrue(full.remove_alt(0))  # removing from a full table takes its own path
         self.assertFalse(full.remove_alt(0))
 
+    def test_qf_failed_merge_changes_nothing(self):
+        """a merge that does not fit raises and leaves the filter as it was (it was partly merged)"""
+        qf = QuotientFilter(quotient=3, auto_expand=False)
+        for i in range(5):
+            qf.add_alt(i << qf.remainder)
+        other = QuotientFilter(quotient=3, auto_expand=False)
+        for i in range(4):
+            other.add_alt((i << other.remainder) | 1)  # 4 new elements, 3 free slots
+        before = (qf.get_hashes(), len(qf))
+        self.assertRaises(QuotientFilterError, qf.merge, other)
+        self.assertEqual(before, (qf.get_hashes(), len(qf)))
+        self.assertTrue(qf.validate_metadata())
+
+        other.remove_alt((3 << other.remainder) | 1)  # 3 new elements fit exactly
+        qf.merge(other)
+        self.assertEqual(8, len(qf))
+
+    def test_qf_resize_is_exact(self):
+        """resize to a smaller quotient ends at that quotient, even with auto_expand (it expanded again)"""
+        qf = QuotientFilter(quotient=5)
+        keys = [str(i) for i in range(15)]
+        for key in keys:
+            qf.add(key)
+        qf.resize(4)  # 15 of 16 slots: over the load factor
+        self.assertEqual(4, qf.quotient)
+        self.assertTrue(qf.auto_expand)
+        self.assertTrue(all(qf.check(key) for key in keys))
+        self.assertTrue(qf.validate_metadata())
+        qf.add("one more")  # the next add expands
+        self.assertEqual(5, qf.quotient)
+
     def test_qf_remove_missing_elm(self):
         """test removing a missing element"""
         alpha = [a for a in "abcd.efghij;klm-nopqrs=tuvwxyz"]
