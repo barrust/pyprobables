@@ -5,6 +5,7 @@ URL: https://github.com/barrust/pyprobables
 """
 
 import math
+import operator
 from array import array
 from io import BytesIO, IOBase
 from mmap import mmap
@@ -270,9 +271,11 @@ class RotatingBloomFilter(ExpandingBloomFilter):
     Args:
         est_elements (int): The number of estimated elements to be added
         false_positive_rate (float): The desired false positive rate
-        max_queue_size (int): The number used to determine the maximum number of Bloom Filters. \
+        max_queue_size (int): The number used to determine the maximum number of Bloom Filters; at least 1. \
             Total elements added is based on `max_queue_size * est_elements`
         filepath (str): Path to file to load
+    Raises:
+        InitializationError: If `max_queue_size` is not an integer of at least 1
         hash_function (function): Hashing strategy function to use `hf(key, number)`
     Note:
         Initialization order of operations:
@@ -292,6 +295,14 @@ class RotatingBloomFilter(ExpandingBloomFilter):
         hash_function: HashFuncT | None = None,
     ) -> None:
         """initialize"""
+        try:  # an integer, including numpy integers, but not a bool or a float
+            valid = not isinstance(max_queue_size, bool) and operator.index(max_queue_size) >= 1
+        except TypeError:
+            valid = False
+        if not valid:  # 0 or less dropped every Bloom Filter, and the first add raised IndexError
+            msg = f"{self.__class__.__name__}: max_queue_size must be an integer of at least 1"
+            raise InitializationError(msg)
+        max_queue_size = operator.index(max_queue_size)
         super().__init__(
             est_elements=est_elements,
             false_positive_rate=false_positive_rate,

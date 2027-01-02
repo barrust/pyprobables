@@ -212,14 +212,11 @@ class CountMinSketch:
 
     @property
     def query_type(self) -> str:
-        """str: The name of the query type being used
+        """str: The name of the query type being used: 'min', 'mean' or 'mean-min'
 
         Note:
-            Valid values:
-                * 'min' or None
-                * 'mean'
-                * 'mean-min'
-            HeavyHitters and StreamThreshold cannot change it, since their tracked counts depend on it"""
+            It can be set to 'min' (or None), 'mean' or 'mean-min', in any case. HeavyHitters and
+            StreamThreshold cannot change it, since their tracked counts depend on it"""
         if self.__query_method == self.__mean_query:
             return "mean"
         if self.__query_method == self.__mean_min_query:
@@ -227,7 +224,7 @@ class CountMinSketch:
         return "min"
 
     @query_type.setter
-    def query_type(self, val: str):
+    def query_type(self, val: str | None):
         """set to min query Options='min' (or None), 'mean', 'mean-min'
         setting to mean is converting to a Count-Mean Sketch
         setting to mean-min is converting to a Count-Mean-Min Sketch
@@ -661,7 +658,7 @@ class HeavyHitters(CountMinSketch):
         return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
 
     @query_type.setter
-    def query_type(self, val: str):
+    def query_type(self, val: str | None):
         """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
         if self._normalize_query_type(val) != self.query_type:
             msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"
@@ -849,7 +846,7 @@ class StreamThreshold(CountMinSketch):
         return CountMinSketch.query_type.fget(self)  # type: ignore[attr-defined]
 
     @query_type.setter
-    def query_type(self, val: str):
+    def query_type(self, val: str | None):
         """Raises NotSupportedError for a different query type: the tracked counts were computed with this one"""
         if self._normalize_query_type(val) != self.query_type:
             msg = f"{self.__class__.__name__}: the query type cannot change, as the tracked counts depend on it"

@@ -333,6 +333,22 @@ class TestRotatingBloomFilterLoad(unittest.TestCase):
         self.assertEqual(blm.current_queue_size, 4)
         return blm
 
+    def test_rbf_invalid_max_queue_size(self):
+        """max_queue_size must be an integer of at least 1 (0 dropped every Bloom Filter; add raised IndexError)"""
+        data = bytes(self._queue_of_four())
+        for size in (0, -1, 1.5, True, "2", None):
+            with self.subTest(size=size):
+                self.assertRaises(
+                    InitializationError,
+                    lambda s=size: RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, max_queue_size=s),
+                )
+                self.assertRaises(
+                    InitializationError, lambda s=size: RotatingBloomFilter.frombytes(data, max_queue_size=s)
+                )
+        blm = RotatingBloomFilter(est_elements=10, false_positive_rate=0.1, max_queue_size=1)
+        blm.add("test")
+        self.assertTrue(blm.check("test"))
+
     def test_rbf_frombytes_trims_queue(self):
         """loading with a smaller max_queue_size keeps only the newest Bloom Filters"""
         blm = self._queue_of_four()

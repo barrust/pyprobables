@@ -387,7 +387,7 @@ class BloomFilter:
         exp = math.exp(dbl)
         return math.pow((1 - exp), self.number_hashes)
 
-    def intersection(self, second: SimpleBloomT) -> SimpleBloomT:
+    def intersection(self, second: SimpleBloomT) -> "BloomFilter":
         """Return a new Bloom Filter that contains the intersection of the
         two
 
@@ -397,7 +397,7 @@ class BloomFilter:
             BloomFilter: The new Bloom Filter containing the intersection
         Raises:
             TypeError: When second is not either a :class:`BloomFilter` or :class:`BloomFilterOnDisk`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             `second` may be a BloomFilterOnDisk object"""
         if not _verify_not_type_mismatch(second):
@@ -426,7 +426,7 @@ class BloomFilter:
             BloomFilter: The new Bloom Filter containing the union
         Raises:
             TypeError: When second is not either a :class:`BloomFilter` or :class:`BloomFilterOnDisk`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             `second` may be a BloomFilterOnDisk object"""
         if not _verify_not_type_mismatch(second):
@@ -455,7 +455,7 @@ class BloomFilter:
             float: A numeric value between 0 and 1 where 1 is identical and 0 means completely different
         Raises:
             TypeError: When second is not either a :class:`BloomFilter` or :class:`BloomFilterOnDisk`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             `second` may be a BloomFilterOnDisk object"""
         if not _verify_not_type_mismatch(second):

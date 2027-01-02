@@ -99,6 +99,57 @@ class TestMissingFile(unittest.TestCase):
             with self.subTest(case=i):
                 self.assertRaises(InitializationError, make)
 
+    def test_empty_file_or_directory_raises(self):
+        """an empty file or a directory raises InitializationError and leaves no file open (ValueError and
+        IsADirectoryError, with a leaked handle, before)"""
+        import gc
+        import warnings
+
+        from probables import (
+            BloomFilter,
+            CountingBloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            ExpandingBloomFilter,
+            HyperLogLog,
+            HyperLogLogPlusPlus,
+            InitializationError,
+            RotatingBloomFilter,
+        )
+
+        loaders = [
+            lambda p: BloomFilter(filepath=p),
+            lambda p: CountingBloomFilter(filepath=p),
+            lambda p: ExpandingBloomFilter(filepath=p),
+            lambda p: RotatingBloomFilter(filepath=p),
+            lambda p: CountMinSketch(filepath=p),
+            lambda p: HyperLogLog(filepath=p),
+            lambda p: HyperLogLogPlusPlus(filepath=p),
+            lambda p: CuckooFilter(filepath=p),
+            lambda p: CountingCuckooFilter(filepath=p),
+        ]
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".bin", delete=DELETE_TEMP_FILES) as fobj:
+            for i, load in enumerate(loaders):
+                for path in (fobj.name, os.getcwd()):
+                    with self.subTest(case=i, path=path), warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always", ResourceWarning)
+                        self.assertRaises(InitializationError, load, path)
+                        gc.collect()
+                        self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
+
+    def test_mmap_closes_file_when_mapping_fails(self):
+        """MMap closes its file if the file cannot be mapped"""
+        import gc
+        import warnings
+
+        with NamedTemporaryFile(dir=os.getcwd(), suffix=".bin", delete=DELETE_TEMP_FILES) as fobj:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                self.assertRaises(ValueError, MMap, fobj.name)  # empty files cannot be mapped
+                gc.collect()
+            self.assertFalse([w for w in caught if issubclass(w.category, ResourceWarning)])
+
 
 class TestExports(unittest.TestCase):
     def test_every_exception_is_exported(self):
@@ -129,7 +180,11 @@ class TestProbablesUtilities(unittest.TestCase):
             self.assertFalse(is_valid_file("./file_doesnt_exist.txt"))
             with open(fobj.name, "w"):
                 pass
+            self.assertFalse(is_valid_file(fobj.name))  # empty: no export is empty
+            with open(fobj.name, "w") as out:
+                out.write("x")
             self.assertTrue(is_valid_file(fobj.name))
+            self.assertFalse(is_valid_file(os.getcwd()))  # a directory
 
     def test_get_x_bits(self):
         """test the get x bits function"""
@@ -265,6 +320,25 @@ class TestProbablesUtilities(unittest.TestCase):
             self.assertEqual(ba[i], nba[i])
             print(i)
             self.assertEqual(nba[i], 0 if i % 3 != 0 else 1)
+
+    def test_bitarray_from_invalid_bytes(self):
+        """bytes that are not a bitarray raise ValueError before allocating (9 bytes allocated 1 GiB)"""
+        footer = Bitarray._BITARRAY_FOOTER
+        cases = [
+            b"\x01\x02",  # shorter than the footer (struct.error)
+            footer.pack(0),  # size 0
+            b"\x00" + footer.pack(8 * 2**30),  # 1 byte of data for 2**33 bits
+            b"\x00" + footer.pack(2**64 - 1),  # MemoryError
+            b"\x00" + footer.pack(100),  # 1 byte of data for 100 bits: the object disagreed with itself
+            bytes(14) + footer.pack(100),  # one byte too many
+        ]
+        for data in cases:
+            with self.subTest(data=data[:12]):
+                self.assertRaises(ValueError, Bitarray.from_bytes, data)
+        ba = Bitarray.from_bytes(bytes(13) + footer.pack(100))
+        self.assertEqual((100, 13), (ba.size, ba.size_bytes))
+        ba.set_bit(99)
+        self.assertEqual(1, ba.check_bit(99))
 
     def test_bitarray_export(self):
         with NamedTemporaryFile() as tmp:

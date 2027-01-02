@@ -54,7 +54,9 @@ class CuckooFilter:
     Note:
         Adding a key whose fingerprint is already stored in one of its buckets does nothing, so two
         different keys can share an entry (as often as a false positive) and removing one of them
-        removes the other. Only remove keys that were added.
+        removes the other. Once the filter has expanded, removing a key can also remove another key's
+        entry in an older table that the removed key matches there, at the same rate, leaving the
+        removed key in the filter. Only remove keys that were added.
 
         Each filter picks a random seed, saved in its export, that changes the fingerprints and buckets of
         keys, so keys cannot be chosen to overload a few buckets and force expansions. The same elements give a
@@ -565,15 +567,25 @@ class CuckooFilter:
             struct.error: If a table header is truncated"""
         offset = self._HEADER.size
         layers: list[CuckooLayer] = []
+        total = 0
         for _ in range(num_layers):
             capacity, bits = self._LAYER_HEADER.unpack_from(data, offset)
             offset += self._LAYER_HEADER.size
+            # each expansion adds a table with one more fingerprint bit (up to 32) and (rate - 1) times the
+            # capacity so far; every export follows this, and it bounds the number of tables by the data size
+            if layers and (
+                bits != min(layers[-1].fingerprint_bits + 1, MAX_FINGERPRINT_BITS)
+                or capacity % total
+                or not 1 <= capacity // total <= MAX_EXPANSION_RATE - 1
+            ):
+                raise ValueError("the tables do not follow the expansion rules")
             end = offset + CuckooLayer.size_in_bytes(capacity, self.bucket_size, bits, self._counting)
             if end > len(data):  # check before allocating the table
                 raise ValueError("the data is truncated")
             layer = self._new_layer(capacity, bits)
             layer.load_bytes(data[offset:end])
             layers.append(layer)
+            total += capacity
             offset = end
         if offset != len(data):
             raise ValueError("unexpected data after the last table")

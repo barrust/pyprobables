@@ -91,7 +91,10 @@ class HyperLogLog:
             return filepointer.getvalue()
 
     def __len__(self) -> int:
-        """Return the estimated cardinality"""
+        """Return the estimated cardinality
+
+        Note:
+            Python limits `len()` to `sys.maxsize`; use `cardinality()` for larger estimates"""
         return self.cardinality()
 
     @classmethod
@@ -205,7 +208,7 @@ class HyperLogLog:
             raise TypeError("Unable to merge a HyperLogLog with provided type")
         if self.precision != second.precision:
             raise SimilarityError("Unable to merge HyperLogLogs with different precision values")
-        if self._hash_function("test", 0) != second._hash_function("test", 0):
+        if self._hash("test") != second._hash("test"):  # the values the registers come from, after mixing
             raise SimilarityError("Hash functions do not match")
 
         for idx, value in second._register_items():

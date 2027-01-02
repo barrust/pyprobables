@@ -227,7 +227,7 @@ class CountingBloomFilter(BloomFilter):
             CountingBloomFilter: The new Counting Bloom Filter containing the intersection
         Raises:
             TypeError: When second is not a :class:`CountingBloomFilter`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             Each count is the smaller of the two counts, so an element added 3 times to one filter \
                 and 5 times to the other is counted 3 times
@@ -260,7 +260,7 @@ class CountingBloomFilter(BloomFilter):
             float: A numeric value between 0 and 1 where 1 is identical and 0 means completely different
         Raises:
             TypeError: When second is not a :class:`CountingBloomFilter`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             The Jaccard Index is based on the unique set of elements added and not the number of each element added"""
         if not _verify_not_type_mismatch(second):
@@ -290,7 +290,7 @@ class CountingBloomFilter(BloomFilter):
             CountingBloomFilter: The new Counting Bloom Filter containing the union
         Raises:
             TypeError: When second is not a :class:`CountingBloomFilter`
-            SimilarityError: When second is not of the same size (false_positive_rate and est_elements)
+            SimilarityError: When second has a different number of bits or hashes, or a different hash function
         Note:
             The elements_added property will be set to the estimated number of unique elements added as \
                 found in estimate_elements()"""

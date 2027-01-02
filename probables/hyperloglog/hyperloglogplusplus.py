@@ -313,7 +313,7 @@ class HyperLogLogPlusPlus(HyperLogLog):
             raise TypeError("Unable to merge with provided type")
         if self.precision != second.precision:
             raise SimilarityError("Unable to merge HyperLogLogPlusPlus with different precision values")
-        if self._hash_function("test", 0) != second._hash_function("test", 0):
+        if self._hash("test") != second._hash("test"):  # the values the registers come from, after mixing
             raise SimilarityError("Hash functions do not match")
 
         if isinstance(second, HyperLogLogPlusPlus) and second.is_sparse:

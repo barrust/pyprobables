@@ -10,15 +10,18 @@
 
 ***API changes***
 * Only sizing arguments (and `BloomFilterOnDisk`'s `filepath`) are positional; pass everything else by name, e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`
-* A `filepath` that does not exist raises `InitializationError` instead of creating an empty filter or sketch
+* A `filepath` that does not exist, is empty, or is a directory raises `InitializationError` (a missing file created an empty filter or sketch, and an empty file or directory raised `ValueError` or `IsADirectoryError` and left the file open)
 * Bloom filter `est_elements` must be an integer; `ExpandingBloomFilter` and `RotatingBloomFilter` require `est_elements` and `false_positive_rate` unless loading a file
 * `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
+* `RotatingBloomFilter` `max_queue_size` must be an integer of at least 1 (0 or less dropped every Bloom Filter, and `add` then raised `IndexError`)
+* `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
 * The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
-* Count-Min Sketch `query_type` accepts only `'min'`, `'mean'` and `'mean-min'`
+* Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, in any case
 * Count-Min Sketch mean and mean-min estimates match the C library: they round toward zero, are clamped to the int32 range, and no longer return 0 early for empty bins, so a key that was never added can have a negative mean-min estimate
 * Count-Min Sketch `in` is true only when the estimated count is positive (a negative estimate was `in`)
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
+* `HyperLogLog.merge` and `HyperLogLogPlusPlus.merge` compare the hashes the registers are built from: a hash that gives the same registers as the default (such as `fnv_1a`) now merges, and one that is mixed differently (such as a wrapper around `hll_hash64`) raises `SimilarityError` instead of double counting.
 * Functions wrapped with `hash_with_depth_bytes` or `hash_with_depth_int` (including `default_md5` and `default_sha256`) encode text like the other hashes, so a lone surrogate no longer raises; they raise `ValueError` for a negative depth and return no hashes for a depth of 0
 * `QuotientFilter.num_elements` is removed; use `len()`
 * `QuotientFilter.remove()` returns whether the element was removed (was `None`)
@@ -28,7 +31,7 @@
 ***Cuckoo filter fixes*** ([#154](https://github.com/barrust/pyprobables/issues/154))
 * The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`), also with short fingerprints: every fingerprint is now equally likely, so `init_error_rate()` may use one more bit
 * `add()`, `remove()` and `check()` no longer confuse elements that share a fingerprint, and fingerprints of 0 survive export
-* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped
+* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps`, `bucket_size` and `expansion_rate` (at 16) are capped, and exports whose tables could not come from expanding a filter are rejected
 * The export keeps `auto_expand` and `expansion_rate`; a reloaded filter always expanded, by 2
 
 ***Added***
