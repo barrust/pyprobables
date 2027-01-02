@@ -28,7 +28,8 @@ class CountingCuckooFilter(CuckooFilter):
         CountingCuckooFilter: A Cuckoo Filter object
     Note:
         Two different keys that share a fingerprint and a bucket (as often as a false positive)
-        share a count."""
+        share a count. Once the filter has expanded, removing a key can also lower the count of another
+        key in an older table that the removed key matches there, at the same rate."""
 
     __slots__ = ()
 

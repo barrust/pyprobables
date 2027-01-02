@@ -54,7 +54,9 @@ class CuckooFilter:
     Note:
         Adding a key whose fingerprint is already stored in one of its buckets does nothing, so two
         different keys can share an entry (as often as a false positive) and removing one of them
-        removes the other. Only remove keys that were added.
+        removes the other. Once the filter has expanded, removing a key can also remove another key's
+        entry in an older table that the removed key matches there, at the same rate, leaving the
+        removed key in the filter. Only remove keys that were added.
 
         Each filter picks a random seed, saved in its export, that changes the fingerprints and buckets of
         keys, so keys cannot be chosen to overload a few buckets and force expansions. The same elements give a

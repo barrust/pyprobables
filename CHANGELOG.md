@@ -16,7 +16,7 @@
 * `RotatingBloomFilter` `max_queue_size` must be an integer of at least 1 (0 or less dropped every Bloom Filter, and `add` then raised `IndexError`)
 * `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
 * The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
-* Count-Min Sketch `query_type` accepts only `'min'`, `'mean'` and `'mean-min'`
+* Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, in any case
 * Count-Min Sketch mean and mean-min estimates match the C library: they round toward zero, are clamped to the int32 range, and no longer return 0 early for empty bins, so a key that was never added can have a negative mean-min estimate
 * Count-Min Sketch `in` is true only when the estimated count is positive (a negative estimate was `in`)
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
