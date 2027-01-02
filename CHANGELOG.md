@@ -2,41 +2,31 @@
 
 ### Version 0.8.0 (unreleased)
 
-***Breaking Changes***
-* The pre-hashed argument of the `*_alt` methods of `HyperLogLog`, `HyperLogLogPlusPlus`, `QuotientFilter` and `CountingQuotientFilter` is named `hash_value` (it was `_hash`, or `value` in `HyperLogLogPlusPlus`); only calls that pass it by keyword change
-* `CuckooFilter.load_factor` is a property, as on the quotient filters; write `cko.load_factor` instead of `cko.load_factor()`
-* `CuckooFilter` and `CountingCuckooFilter` support `len()` (the number of elements added, with repeats for the counting filter), so an empty filter is falsy, like the quotient filters and HyperLogLog
-* `CountingCuckooFilter.remove()` returns the count after removing (0 if absent) instead of `True`/`False`, and `add()` returns the new count, like `CountingBloomFilter` and `CountingQuotientFilter`; `if ccf.remove(key):` is now false when the last copy is removed
-* Negative `num_els`: `HeavyHitters.add` raises `NotSupportedError` (lowering a count is a removal, which it does not support) and `CountingBloomFilter.add`/`remove` raise `ValueError` (add acted as a remove, and remove as an add). A plain Count-Min Sketch still accepts negative counts, and `StreamThreshold` now stops tracking a key that a negative count drops below the threshold
-* Count-Min Sketch `query_type` accepts only `'min'` (or `None`), `'mean'` and `'mean-min'`, and raises `ValueError` for anything else; other values silently became `'min'`, hiding typos. `HeavyHitters` and `StreamThreshold` raise `NotSupportedError` when it is changed, since their tracked counts were computed with the old query
-* `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set, as the C library does; the -1 also went into `elements_added` of a union or intersection, which then failed to export
-* Only the sizing arguments are positional; every other constructor and `frombytes` argument must be passed by name (e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`, `CountMinSketch(width, depth, *, ...)`, `QuotientFilter(quotient, *, ...)`). Arguments in the wrong position were silently bound to the wrong parameter, e.g. `RotatingBloomFilter(10, 0.1, "/path")` set `max_queue_size`. `RotatingBloomFilter.frombytes` gets a `max_queue_size` default of 10, and `BloomFilterOnDisk` loses its `hex_string` parameter, which only raised `NotSupportedError`
-* Bloom filter `est_elements` must be an integer (NumPy integers work; floats and `bool` raise `InitializationError`); a float built a filter whose export then failed. `ExpandingBloomFilter` and `RotatingBloomFilter` require both `est_elements` and `false_positive_rate` unless loading a file (`est_elements` defaulted to 100)
-* `BloomFilterOnDisk` loads a non-empty file at `filepath` instead of overwriting it with a new filter when `est_elements` and `false_positive_rate` are given, so reopening a filter the same way it was created keeps its data
-* A `filepath` that does not exist raises `InitializationError` in `BloomFilter`, `CountingBloomFilter`, `ExpandingBloomFilter`, `RotatingBloomFilter` and the Count-Min Sketch classes, as it already did for the cuckoo filters and HyperLogLog; they silently built an empty object, even when `filepath` was mistyped. To load a file only if it exists, check first, e.g. `BloomFilter(filepath=p) if p.exists() else BloomFilter(n, fpr)`
-* `QuotientFilter` and `CountingQuotientFilter` mix the hash before using its lower 32 bits, and default to the 64 bit `fnv_1a` (was `fnv_1a_32`). The lower bits of a 64 bit hash such as `fnv_1a` made long clusters (1,771 slots for 2,500 elements in 4,096 slots, against 56 now) and slowed every operation. `get_hashes()` values change; `*_alt` methods take the mixed value, the one `get_hashes()` returns Use the new `key_hash(key)` to get that value for a key
-* The default FNV-1a hashes (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hash text as its UTF-8 bytes instead of its code points, so text and bytes keys agree and filters match the C libraries; ASCII keys hash as before. Filters and sketches that hold non-ASCII text keys must be rebuilt
-* `default_md5`, `default_sha256` and functions wrapped with `hash_with_depth_bytes` read the digest in the host's byte order, so big-endian machines got different hashes; they now always read it little-endian. Results on little-endian machines (x86, ARM) do not change; filters and sketches built with these hashes on a big-endian machine must be rebuilt
+***Rebuild required***
+* Cuckoo filters use a new layout and export format; exports from earlier versions raise `InitializationError` and must be rebuilt
+* Bloom filters, Count-Min Sketches and HyperLogLogs holding non-ASCII text keys: FNV-1a (`fnv_1a`, `fnv_1a_32`, `default_fnv_1a`) hashes text as UTF-8, matching the C libraries; see the README to read older files
+* Filters built with `default_md5`, `default_sha256` or `hash_with_depth_bytes` on big-endian machines: digests are now read little-endian everywhere
+* `QuotientFilter` and `CountingQuotientFilter` mix the hash and default to 64-bit `fnv_1a` (was `fnv_1a_32`), so `get_hashes()` values change; use `key_hash(key)` to get a key's value for the `*_alt` methods
 
-`CuckooFilter` and `CountingCuckooFilter` use a new layout and export format; filters exported by earlier versions raise an `InitializationError` on load and must be rebuilt from the original elements
+***API changes***
+* Only sizing arguments (and `BloomFilterOnDisk`'s `filepath`) are positional; pass everything else by name, e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`
+* A `filepath` that does not exist raises `InitializationError` instead of creating an empty filter or sketch
+* Bloom filter `est_elements` must be an integer; `ExpandingBloomFilter` and `RotatingBloomFilter` require `est_elements` and `false_positive_rate` unless loading a file
+* `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
+* The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
+* Count-Min Sketch `query_type` accepts only `'min'`, `'mean'` and `'mean-min'`
+* Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
+* `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
+* `QuotientFilter.num_elements` is removed; use `len()`
+* Cuckoo filters: `load_factor` is a property; `len()` is supported; `CountingCuckooFilter.add()`/`remove()` return the count; custom `hash_function`s are called as `hf(key, 0)` and should return 64 bits; `buckets` returns copies, and `CountingCuckooBin.increment()`/`decrement()` are removed
 
-* `Cuckoo Filter`; see [#154](https://github.com/barrust/pyprobables/issues/154)
-  * Fix: the false positive rate was far above `error_rate` and grew with the number of elements (0.46 measured for `init_error_rate(0.001)` with 5,000 elements); both buckets were computed from the fingerprint alone, so any element whose fingerprint was stored anywhere was reported present. The first bucket now comes from a mix of the whole hash, which a 64-bit hash keeps independent of the fingerprint (partial-key cuckoo hashing, Fan et al. 2014)
-  * Fix: `add()` skipped elements whose fingerprint was stored anywhere in the filter, and `remove()` could remove a different element with the same fingerprint
-  * Fix: `CountingCuckooFilter.check()` could return the count of a different element with the same fingerprint
-  * Fix: elements whose fingerprint was 0 were dropped on export, since 0 marks an empty slot; a fingerprint of 0 is now stored as 1
-  * Fingerprints are stored in `array`s of 1, 2, or 4 bytes per slot (about 1/12 the memory, and half the export size at `error_rate=0.001`); checks are about 1.2x faster
-  * Expanding adds a table with a one bit longer fingerprint instead of re-inserting fingerprints into a larger table, so `error_rate` bounds the false positive rate of the whole filter; add `layers` property
-  * `init_error_rate()` uses `ceil(log2(4 * bucket_size / error_rate))` bit fingerprints and raises `InitializationError` if the error rate is not between 0 and 1 or needs more than 32 bits
-  * `load_error_rate()` and `frombytes(error_rate=...)` check `error_rate` against the one stored in the export and raise `InitializationError` if they differ, instead of setting the fingerprint size from it
-  * `expansion_rate` must be a whole number greater than 1 (`InitializationError` from the constructor, `ValueError` from the setter); `fingerprint_size` can only be changed on an empty filter
-  * `buckets` (still not settable) returns a view that builds each bin when it is accessed; it used to return the filter's internal lists, so changing them changed the filter, and now it does not. `CountingCuckooBin.increment()` and `decrement()` are removed, since a bin is now a copy and changing it would not change the filter
-  * `hash_function` must return a 64-bit hash for `error_rate` to hold, and is called as `hf(key, 0)` like the quotient filters and HyperLogLog (it was called as `hf(key)`), so one custom hash works for all of them
-  * `max_swaps` must be at most 100,000, from the constructor or an export, so a crafted export cannot make one `add()` run billions of kicks
-  * `bucket_size` must be at most 1,024, from the constructor or an export; each kick scans a bucket, so a crafted export with a huge bucket could make one `add()` run for minutes
-  * Each filter picks a random seed, saved in the export; the fingerprint and first bucket come from a mix of the key's hash and the seed. Keys chosen to overload a few buckets forced an expansion at 2% load. Building a filter from the same keys twice gives different exports
-* `QuotientFilter.num_elements` is removed, as announced in 0.7.2; use `size` for the number of slots, or `len()` for the number of elements
-* Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
+***Cuckoo filter fixes*** ([#154](https://github.com/barrust/pyprobables/issues/154))
+* The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`)
+* `add()`, `remove()` and `check()` no longer confuse elements that share a fingerprint, and fingerprints of 0 survive export
+* About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps` and `bucket_size` are capped
+
+***Added***
+* `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
 
 ### Version 0.7.4
 
