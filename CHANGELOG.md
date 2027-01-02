@@ -7,6 +7,7 @@
 * Fix: `BloomFilterOnDisk`: setting `elements_added` writes it to the file, as `add` does, so `bytes()` and the file are current
 * Fix: `StreamThreshold.remove` rechecks the other tracked keys, which can share bins with the removed one; they kept their old counts, even below the threshold
 * Fix: every `frombytes` accepts a `memoryview` of any format, such as `memoryview(data).cast("i")`; it measured the data in items instead of bytes, so such a view was rejected or raised `struct.error`
+* Fix: infinite or NaN sizes and error rates raise `InitializationError` in the Bloom filters, Count-Min Sketches and cuckoo filters; they raised `OverflowError` or `ValueError`, and a Count-Min Sketch with an infinite `error_rate` was built with a width of 0
 
 ### Version 0.7.4
 

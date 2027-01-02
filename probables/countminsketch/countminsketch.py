@@ -79,7 +79,10 @@ class CountMinSketch:
             self.__load(filepath)
         else:
             if width is not None and depth is not None:
-                valid_prms = isinstance(width, Number) and width >= 1 and isinstance(depth, Number) and depth >= 1
+                valid_prms = all(
+                    isinstance(val, Number) and math.isfinite(val) and val >= 1  # type: ignore[arg-type]
+                    for val in (width, depth)
+                )
                 if not valid_prms:
                     msg = "CountMinSketch: width and depth must be greater than 0"
                     raise InitializationError(msg)
@@ -92,6 +95,7 @@ class CountMinSketch:
                     isinstance(confidence, Number)
                     and 0 < confidence < 1
                     and isinstance(error_rate, Number)
+                    and math.isfinite(error_rate)  # an infinite error rate gave a width of 0
                     and error_rate > 0
                 )
                 if not valid_prms:

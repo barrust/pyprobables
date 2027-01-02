@@ -471,7 +471,11 @@ class BloomFilter:
     # More private functions
     @classmethod
     def _get_optimized_params(cls, estimated_elements: int, false_positive_rate: float) -> tuple[float, int, int]:
-        valid_prms = isinstance(estimated_elements, Number) and estimated_elements > 0
+        valid_prms = (
+            isinstance(estimated_elements, Number)
+            and math.isfinite(estimated_elements)  # type: ignore[arg-type]
+            and estimated_elements > 0
+        )
         if not valid_prms:
             msg = "Bloom: estimated elements must be greater than 0"
             raise InitializationError(msg)

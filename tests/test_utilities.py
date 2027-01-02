@@ -26,6 +26,41 @@ from tests.utilities import NamedTemporaryFile, _version_tuple, different_hash, 
 DELETE_TEMP_FILES = True
 
 
+class TestNonFiniteSizes(unittest.TestCase):
+    def test_infinite_sizes_raise(self):
+        """infinite or NaN sizes and error rates raise InitializationError (OverflowError, ValueError, or a sketch of
+        width 0)"""
+        from probables import (
+            BloomFilter,
+            CountingCuckooFilter,
+            CountMinSketch,
+            CuckooFilter,
+            HeavyHitters,
+            InitializationError,
+            StreamThreshold,
+        )
+
+        inf, nan = float("inf"), float("nan")
+        cases = {
+            "bloom est_elements": lambda: BloomFilter(inf, 0.1),
+            "cms width": lambda: CountMinSketch(width=inf, depth=2),
+            "cms depth": lambda: CountMinSketch(width=10, depth=inf),
+            "cms error_rate": lambda: CountMinSketch(confidence=0.9, error_rate=inf),
+            "heavy hitters width": lambda: HeavyHitters(width=inf, depth=2),
+            "stream threshold error_rate": lambda: StreamThreshold(confidence=0.9, error_rate=inf),
+            "cuckoo capacity": lambda: CuckooFilter(capacity=inf),
+            "cuckoo bucket_size": lambda: CuckooFilter(bucket_size=inf),
+            "cuckoo max_swaps": lambda: CuckooFilter(max_swaps=inf),
+            "counting cuckoo capacity": lambda: CountingCuckooFilter(capacity=inf),
+            "cuckoo error_rate inf": lambda: CuckooFilter.init_error_rate(inf),
+            "cuckoo error_rate nan": lambda: CuckooFilter.init_error_rate(nan),
+            "cuckoo error_rate 0": lambda: CuckooFilter.init_error_rate(0),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                self.assertRaises(InitializationError, make)
+
+
 class TestExports(unittest.TestCase):
     def test_every_exception_is_exported(self):
         """every exception class can be imported from probables and is in __all__"""
