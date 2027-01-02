@@ -19,6 +19,7 @@
 * Count-Min Sketch `in` is true only when the estimated count is positive (a negative estimate was `in`)
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
+* `HyperLogLog.merge` and `HyperLogLogPlusPlus.merge` compare the hashes the registers are built from: a hash that gives the same registers as the default (such as `fnv_1a`) now merges, and one that is mixed differently (such as a wrapper around `hll_hash64`) raises `SimilarityError` instead of double counting. `cardinality()` is at most `UINT64_T_MAX`
 * Functions wrapped with `hash_with_depth_bytes` or `hash_with_depth_int` (including `default_md5` and `default_sha256`) encode text like the other hashes, so a lone surrogate no longer raises; they raise `ValueError` for a negative depth and return no hashes for a depth of 0
 * `QuotientFilter.num_elements` is removed; use `len()`
 * `QuotientFilter.remove()` returns whether the element was removed (was `None`)
