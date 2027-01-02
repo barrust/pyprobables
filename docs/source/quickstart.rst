@@ -252,7 +252,7 @@ to determine the parameters.
     >>> ckf = CuckooFilter.load_error_rate(0.00001, 'war_and_peace.cko')
 
 The error rate is an upper bound on the false positive rate of the whole filter, including any
-expansions. The first table uses `ceil(log2(4 * bucket_size / error_rate))` bit fingerprints, which
+expansions. The first table uses `ceil(log2(4 * bucket_size / error_rate + 1))` bit fingerprints, which
 must be 32 bits or fewer (`error_rate >= 3.7e-9` with the default bucket size of 4). The bound
 needs a 64 bit `hash_function`, like the default: with a shorter hash the false positive rate cannot
 go below about `elements / 2^hash_bits`.

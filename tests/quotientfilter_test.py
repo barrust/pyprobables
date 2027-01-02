@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import QuotientFilterError, SimilarityError
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -261,7 +261,26 @@ class TestQuotientFilter(unittest.TestCase):
         qq = QuotientFilter(quotient=8, hash_function=useless_hash)
         qq.add("999")
 
-        self.assertRaises(QuotientFilterError, lambda: fq.merge(qq))
+        self.assertRaises(SimilarityError, lambda: fq.merge(qq))
+
+    def test_qf_remove_returns_whether_removed(self):
+        """remove returns True when the element was removed and False when it was not in the filter"""
+        qf = QuotientFilter(quotient=7)
+        keys = [str(i) for i in range(90)]  # dense enough to remove from shifted runs and clusters
+        for key in keys:
+            qf.add(key)
+        self.assertFalse(qf.remove("not added"))
+        for key in keys:
+            self.assertTrue(qf.remove(key))
+            self.assertFalse(qf.remove(key))
+        self.assertEqual(0, len(qf))
+
+        full = QuotientFilter(quotient=3, auto_expand=False)
+        for i in range(full.size):
+            full.add_alt(i << full.remainder)
+        self.assertEqual(full.size, len(full))
+        self.assertTrue(full.remove_alt(0))  # removing from a full table takes its own path
+        self.assertFalse(full.remove_alt(0))
 
     def test_qf_remove_missing_elm(self):
         """test removing a missing element"""

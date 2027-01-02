@@ -5,6 +5,7 @@ import os
 import random
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 this_dir = Path(__file__).parent
@@ -102,7 +103,7 @@ class TestCuckooRegression(unittest.TestCase):
         for key in random_keys(3, 12000):
             cko.add(key)
         self.assertGreaterEqual(cko.layers, 3)
-        queries = random_keys(4, 50000, "q")
+        queries = random_keys(4, 200000, "q")  # enough that counting noise stays well below the margin
         rate = sum(cko.check(key) for key in queries) / len(queries)
         self.assertLess(rate, cko.error_rate)
 
@@ -177,10 +178,30 @@ class TestCuckooLayer(unittest.TestCase):
             self.assertEqual(idx_1, layer.alternate(idx_2, fingerprint))
 
     def test_fingerprint_never_empty(self):
-        """a mixed hash with zero fingerprint bits should not produce the empty marker"""
+        """a mixed hash with zero low bits should not produce the empty marker"""
         layer = CuckooLayer(capacity=10, bucket_size=4, fingerprint_bits=8)
-        fingerprint, _, _ = layer.locate(0xABCD00)
-        self.assertEqual(1, fingerprint)
+        for mixed in (0, 0xABCD00, 0xFFFFFFFF00000000, 255):
+            fingerprint, _, _ = layer.locate(mixed)
+            self.assertTrue(1 <= fingerprint <= 255)
+
+    def test_fingerprints_are_uniform(self):
+        """every non-empty fingerprint should be equally likely (0 was remapped to 1, doubling it)"""
+        layer = CuckooLayer(capacity=10, bucket_size=4, fingerprint_bits=3)
+        rng = random.Random(7)
+        counts = Counter(layer.locate(rng.getrandbits(64))[0] for _ in range(70000))
+        self.assertEqual(set(range(1, 8)), set(counts))
+        for fingerprint in range(1, 8):
+            self.assertAlmostEqual(10000, counts[fingerprint], delta=500)
+
+    def test_false_positive_rate_short_fingerprints(self):
+        """error_rate should hold for short fingerprints too (0.53 measured for error_rate 0.5)"""
+        cko = CuckooFilter.init_error_rate(0.5, capacity=100, bucket_size=1)
+        for key in random_keys(5, 3000):
+            cko.add(key)
+        self.assertGreaterEqual(cko.layers, 3)
+        queries = random_keys(6, 50000, "q")
+        rate = sum(cko.check(key) for key in queries) / len(queries)
+        self.assertLess(rate, cko.error_rate)
 
     def test_storage_width(self):
         """fingerprints use 1, 2, or 4 bytes per slot"""
@@ -273,10 +294,11 @@ class TestCuckooLayers(unittest.TestCase):
             self.assertTrue(cko.check(key))
 
     def test_expansion_rate_validation(self):
-        """expansion rate must be a whole number greater than 1"""
-        for rate in (1, 1.5, 0, True, float("inf"), float("nan"), "2"):
+        """expansion rate must be a whole number between 2 and 16"""
+        for rate in (1, 1.5, 0, True, float("inf"), float("nan"), "2", 17):
             self.assertRaises(InitializationError, CuckooFilter, expansion_rate=rate)
         self.assertEqual(3, CuckooFilter(expansion_rate=3.0).expansion_rate)
+        self.assertEqual(16, CuckooFilter(expansion_rate=16).expansion_rate)
         cko = CuckooFilter()
         with self.assertRaises(ValueError):
             cko.expansion_rate = 0
@@ -289,7 +311,7 @@ class TestCuckooLayers(unittest.TestCase):
         cko = CuckooFilter()
         cko.fingerprint_size = 2
         self.assertEqual(16, cko.fingerprint_size_bits)
-        self.assertEqual(16 / 2**16, cko.error_rate)
+        self.assertEqual(16 / (2**16 - 1), cko.error_rate)
         cko.add("test")
         with self.assertRaises(ValueError):
             cko.fingerprint_size = 3
@@ -393,9 +415,32 @@ class TestCuckooExport(unittest.TestCase):
         self.assertRaises(InitializationError, CuckooFilter, max_swaps=100_001)
         self.assertEqual(100_000, CuckooFilter(capacity=10, max_swaps=100_000).max_swaps)
         header = list(CuckooFilter._HEADER.unpack_from(bytes(CuckooFilter(capacity=10))))
-        header[4] = 0xFFFFFFFF  # max_swaps
+        header[5] = 0xFFFFFFFF  # max_swaps
         data = CuckooFilter._HEADER.pack(*header) + bytes(CuckooFilter(capacity=10))[CuckooFilter._HEADER.size :]
         self.assertRaises(InitializationError, CuckooFilter.frombytes, data)
+
+    def test_export_keeps_expansion_settings(self):
+        """auto_expand and expansion_rate survive export and import (a reloaded filter always expanded by 2)"""
+        for cls in (CuckooFilter, CountingCuckooFilter):
+            cko = cls.init_error_rate(0.001, capacity=10, auto_expand=False, expansion_rate=4)
+            cko.add("test")
+            loaded = cls.frombytes(bytes(cko))
+            self.assertFalse(loaded.auto_expand)
+            self.assertEqual(4, loaded.expansion_rate)
+            with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
+                cko.export(fobj.name)
+                for loaded in (cls(filepath=fobj.name), cls.load_error_rate(0.001, fobj.name)):
+                    self.assertFalse(loaded.auto_expand)
+                    self.assertEqual(4, loaded.expansion_rate)
+
+    def test_invalid_expansion_settings_in_export(self):
+        """an export with an invalid auto_expand or expansion_rate raises"""
+        data = bytes(CuckooFilter(capacity=10))
+        for index, value in ((3, 2), (6, 1), (6, 0), (6, 17), (6, 0xFFFFFFFF)):  # auto_expand, expansion_rate
+            header = list(CuckooFilter._HEADER.unpack_from(data))
+            header[index] = value
+            bad = CuckooFilter._HEADER.pack(*header) + data[CuckooFilter._HEADER.size :]
+            self.assertRaises(InitializationError, CuckooFilter.frombytes, bad)
 
     def test_bucket_size_limit(self):
         """bucket_size above the limit raises, from the constructor and from an otherwise valid export"""
@@ -403,7 +448,7 @@ class TestCuckooExport(unittest.TestCase):
         self.assertEqual(1024, CuckooFilter(capacity=2, bucket_size=1024).bucket_size)
         data = bytes(CuckooFilter(capacity=2, bucket_size=1024, finger_size=1))
         header = list(CuckooFilter._HEADER.unpack_from(data))
-        header[3] = 2048  # bucket_size: one table of 1 bucket x 2048 slots has the same size as 2 x 1024
+        header[4] = 2048  # bucket_size: one table of 1 bucket x 2048 slots has the same size as 2 x 1024
         layer_header = CuckooFilter._LAYER_HEADER.pack(1, 8)
         tables = data[CuckooFilter._HEADER.size + CuckooFilter._LAYER_HEADER.size :]
         self.assertRaises(
@@ -460,10 +505,10 @@ class TestCuckooReviewFixes(unittest.TestCase):
         """tables past 32 bits add to error_rate"""
         cko = CuckooFilter(capacity=10)
         initial = cko.error_rate
-        self.assertEqual(16 / 2**32, initial)
+        self.assertEqual(16 / (2**32 - 1), initial)
         for _ in range(3):
             cko.expand()
-        self.assertEqual(4 * 8 / 2**32, cko.error_rate)  # four 32 bit tables at 2b / 2^32 each
+        self.assertEqual(4 * 8 / (2**32 - 1), cko.error_rate)  # four 32 bit tables at 2b / (2^32 - 1) each
         self.assertEqual(initial, CuckooFilter.frombytes(bytes(cko))._error_rate)
 
     def test_counting_bin_has_no_mutators(self):

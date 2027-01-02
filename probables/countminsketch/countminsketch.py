@@ -19,6 +19,12 @@ from probables.hashes import HashFuncT, HashResultsT, KeyT, default_fnv_1a
 from probables.utilities import BytesLike, MMap, is_valid_file, resolve_path
 
 
+def _c_div(num: int, den: int) -> int:
+    """int: `num / den` rounded toward zero, like C integer division (`//` rounds down)"""
+    quotient = abs(num) // abs(den)
+    return -quotient if (num < 0) != (den < 0) else quotient
+
+
 class CountMinSketch:
     """Simple Count-Min Sketch implementation for use in python;
     It can read and write the same format as the c version
@@ -140,8 +146,8 @@ class CountMinSketch:
         )
 
     def __contains__(self, key: KeyT) -> bool:
-        """setup the `in` keyword"""
-        return self.check(key) != 0
+        """setup the `in` keyword; True when the estimated count is positive"""
+        return self.check(key) > 0
 
     def __bytes__(self) -> bytes:
         """Export countmin-sketch to `bytes`"""
@@ -469,27 +475,22 @@ class CountMinSketch:
 
     def __mean_query(self, results: HashResultsT) -> int:
         """generate the mean query"""
-        return sum(results) // self.depth
+        return _c_div(sum(results), self.depth)
 
     def __mean_min_query(self, results: HashResultsT) -> int:
-        """generate the mean-min query"""
-        if not any(results):
-            return 0
+        """generate the mean-min query; the same arithmetic as the C library, so both give the same estimate"""
         meanmin = []
         for t_bin in results:
             if self.width == 1:  # no other columns to estimate the noise from
                 meanmin.append(t_bin)
                 continue
-            diff = self.elements_added - t_bin
-            calc = t_bin - diff // (self.width - 1)
-            meanmin.append(calc)
+            meanmin.append(t_bin - _c_div(self.elements_added - t_bin, self.width - 1))
         meanmin.sort()
         if self.depth % 2 == 0:
-            calc = meanmin[self.depth // 2] + meanmin[self.depth // 2 - 1]
-            res = calc // 2
+            res = _c_div(meanmin[self.depth // 2] + meanmin[self.depth // 2 - 1], 2)
         else:
             res = meanmin[self.depth // 2]
-        return res
+        return min(max(res, INT32_T_MIN), INT32_T_MAX)  # the median can be outside the range of a bin
 
 
 class CountMeanSketch(CountMinSketch):

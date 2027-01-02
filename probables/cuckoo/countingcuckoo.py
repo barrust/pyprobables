@@ -18,7 +18,7 @@ class CountingCuckooFilter(CuckooFilter):
         capacity (int): The number of bins
         bucket_size (int): The number of buckets per bin; between 1 and 1,024
         max_swaps (int): The number of cuckoo swaps before stopping; between 1 and 100,000
-        expansion_rate (int): The rate at which to expand; an integer greater than 1
+        expansion_rate (int): The rate at which to expand; an integer between 2 and 16
         auto_expand (bool): If the filter should automatically expand
         finger_size (int): The size of the fingerprint to use in bytes (between 1 and 4)
         filepath (str): The path to the file to load or None if no file

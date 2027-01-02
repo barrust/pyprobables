@@ -25,17 +25,22 @@ def hash_with_depth_bytes(func: HashFuncBytesT | SimpleHashBytesT) -> HashFuncT:
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): 64-bit hashed representation of key
+    Raises:
+        ValueError: If depth is negative
     Note:
         Arguments shown are as it will be after decorated
     Note:
         Each hash is the first 8 bytes of a digest read as a little-endian
-        integer, so the results are the same on every platform"""
+        integer, so the results are the same on every platform; text is
+        hashed as UTF-8, like the other hashes"""
 
     @wraps(func)
     def hashing_func(key, depth=1):
         """wrapper function"""
+        if depth < 0:
+            raise ValueError("depth must be zero or greater")
         res = []
-        tmp = key if not isinstance(key, str) else key.encode("utf-8")
+        tmp = _key_bytes(key)
         for idx in range(depth):
             tmp = func(tmp, idx)
             res.append(unpack("<Q", tmp[:8])[0])  # turn into 64 bit number
@@ -54,12 +59,18 @@ def hash_with_depth_int(func: HashFuncT | SimpleHashT) -> HashFuncT:
         depth (int): The number of hash permutations to compute
     Returns:
         list(int): 64-bit hashed representation of key
+    Raises:
+        ValueError: If depth is negative
     Note:
         Arguments shown are as it will be after decorated"""
 
     @wraps(func)
     def hashing_func(key, depth=1):
         """wrapper function"""
+        if depth < 0:
+            raise ValueError("depth must be zero or greater")
+        if depth == 0:
+            return []
         res = []
         tmp = func(key, 0)
         res.append(tmp)

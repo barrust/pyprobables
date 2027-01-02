@@ -9,7 +9,7 @@ from array import array
 from collections.abc import Iterator
 from typing import TextIO
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import QuotientFilterError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.utilities import Bitarray
 
@@ -191,25 +191,27 @@ class QuotientFilter:
             key_remainder = hash_value & ((1 << self._r) - 1)
         self._add(key_quotient, key_remainder)
 
-    def remove(self, key: KeyT) -> None:
+    def remove(self, key: KeyT) -> bool:
         """Remove key from the quotient filter
 
         Args:
             key (str|bytes): The element to remove
-        """
+        Returns:
+            bool: True if it was in the filter and was removed, False if it was not in the filter"""
         _hash = self.key_hash(key)
-        self.remove_alt(_hash)
+        return self.remove_alt(_hash)
 
-    def remove_alt(self, hash_value: int) -> None:
+    def remove_alt(self, hash_value: int) -> bool:
         """Remove the pre-hashed value from the quotient filter
 
         Args:
             hash_value (int): The element to remove
-        """
+        Returns:
+            bool: True if it was in the filter and was removed, False if it was not in the filter"""
         hash_value &= _HASH_MASK
         key_quotient = hash_value >> self._r
         key_remainder = hash_value & ((1 << self._r) - 1)
-        self._remove_element(key_quotient, key_remainder)
+        return self._remove_element(key_quotient, key_remainder)
 
     def check(self, key: KeyT) -> bool:
         """Check to see if key is likely in the quotient filter
@@ -317,7 +319,7 @@ class QuotientFilter:
             second (QuotientFilter): The quotient filter to merge
         Raises:
             TypeError: When `second` is not a QuotientFilter
-            QuotientFilterError: When the hash functions do not match
+            SimilarityError: When the hash functions do not match
         Note:
             The hashing function between the two filters should match
         Note:
@@ -325,7 +327,7 @@ class QuotientFilter:
         if not isinstance(second, QuotientFilter):
             raise TypeError("The parameter second must be of type QuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
-            raise QuotientFilterError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
 
         for _h in second.hashes():
             self.add_alt(_h)
@@ -443,14 +445,15 @@ class QuotientFilter:
                     self._shift_insert(q, r, orig_start_idx, start_idx, 1)
         self._elements_added += 1
 
-    def _remove_element(self, q: int, r: int) -> None:
+    def _remove_element(self, q: int, r: int) -> bool:
+        """bool: remove the element; False if it is not in the filter"""
         idx = self._contained_at_loc(q, r)
         if idx == -1:
-            return
+            return False
 
         if self._elements_added == self._size:
             self._remove_from_full(q, r)
-            return
+            return True
 
         self._elements_added -= 1
 
@@ -459,7 +462,7 @@ class QuotientFilter:
 
         if self._is_empty_element(next_idx) or self._is_cluster_start(next_idx):
             self._remove_and_clear_bits(idx, q, remove_orig_idx)
-            return
+            return True
 
         min_idx = self._find_cluster_start(idx)
         idx, next_idx = self._handle_first_move(idx, next_idx)
@@ -468,6 +471,7 @@ class QuotientFilter:
         if remove_orig_idx:
             self._is_occupied[q] = 0
         self._fixup_cluster(min_idx, next_idx)
+        return True
 
     def _remove_from_full(self, q: int, r: int) -> None:
         """Remove an element when there is no empty location that would end the shifting"""
