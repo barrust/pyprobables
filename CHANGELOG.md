@@ -21,7 +21,7 @@
 * Cuckoo filters: `load_factor` is a property; `len()` is supported; `CountingCuckooFilter.add()`/`remove()` return the count; custom `hash_function`s are called as `hf(key, 0)` and should return 64 bits; `buckets` returns copies, and `CountingCuckooBin.increment()`/`decrement()` are removed
 
 ***Cuckoo filter fixes*** ([#154](https://github.com/barrust/pyprobables/issues/154))
-* The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`)
+* The false positive rate stays within `error_rate` (it reached 0.46 at `error_rate=0.001`), also with short fingerprints: every fingerprint is now equally likely, so `init_error_rate()` may use one more bit
 * `add()`, `remove()` and `check()` no longer confuse elements that share a fingerprint, and fingerprints of 0 survive export
 * About 1/12 the memory; expansion adds a layer instead of re-inserting; each filter has a random seed; `max_swaps` and `bucket_size` are capped
 

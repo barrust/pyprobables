@@ -13,6 +13,7 @@ EMPTY = 0
 MAX_FINGERPRINT_BITS = 32
 _GOLDEN_64 = 0x9E3779B97F4A7C15
 _MASK_64 = (1 << 64) - 1
+_MASK_32 = (1 << 32) - 1
 _NEEDS_BYTESWAP = sys.byteorder != "little"
 
 
@@ -52,8 +53,9 @@ def index_hash(hash_val: int) -> int:
 class CuckooLayer:
     """A fixed size cuckoo table using partial-key cuckoo hashing (Fan et al. 2014)
 
-    Both come from one 64 bit mix of the key's hash and the filter's seed: the fingerprint is its low
-    `fingerprint_bits` bits and the first bucket comes from its high 32 bits, so the two are
+    Both come from one 64 bit mix of the key's hash and the filter's seed: the fingerprint comes from
+    its low 32 bits, spread evenly over 1 to `2^fingerprint_bits - 1` (0 marks an empty slot), and the
+    first bucket comes from its high 32 bits, so the two are
     independent and neither can be predicted without the seed. The second bucket is
     `(H(fp) - i1) % capacity`; it can be computed from either bucket and the fingerprint, which is
     what lets entries be kicked between buckets without the original key.
@@ -89,7 +91,7 @@ class CuckooLayer:
             mixed (int): `index_hash` of the key's hash and the filter's seed, a 64 bit value
         Returns:
             tuple(int, int, int): The fingerprint, the first bucket, and the second bucket"""
-        fingerprint = (mixed & self._mask) or 1
+        fingerprint = (mixed & _MASK_32) % self._mask + 1  # every non-zero fingerprint equally likely
         idx_1 = (mixed >> 32) % self.capacity
         return fingerprint, idx_1, (fingerprint_hash(fingerprint) - idx_1) % self.capacity
 

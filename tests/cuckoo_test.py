@@ -288,7 +288,7 @@ class TestCuckooFilter(unittest.TestCase):
 
     def test_cuckoo_filter_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "ed7d80b4ad9945fe2bb04c8fd5437598"
+        md5sum = "6c82b5891c2247aa652fb725da46ebdf"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter()
             for i in range(1000):
@@ -299,7 +299,7 @@ class TestCuckooFilter(unittest.TestCase):
 
     def test_cuckoo_filter_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "ed7d80b4ad9945fe2bb04c8fd5437598"
+        md5sum = "6c82b5891c2247aa652fb725da46ebdf"
         cko = CuckooFilter()
         for i in range(1000):
             cko.add(str(i))
@@ -341,7 +341,7 @@ class TestCuckooFilter(unittest.TestCase):
 
     def test_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "ed7d80b4ad9945fe2bb04c8fd5437598"
+        md5sum = "6c82b5891c2247aa652fb725da46ebdf"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter()
             for i in range(1000):
@@ -549,7 +549,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_cuckoo_filter_er_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "0b322a3781cb8e45c30b75fd7fa3acd0"
+        md5sum = "27b85f9710d1b4d28708627f882a8730"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -560,7 +560,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "0b322a3781cb8e45c30b75fd7fa3acd0"
+        md5sum = "27b85f9710d1b4d28708627f882a8730"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -585,7 +585,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "0b322a3781cb8e45c30b75fd7fa3acd0"
+        md5sum = "27b85f9710d1b4d28708627f882a8730"
         cko = CuckooFilter.init_error_rate(0.00001)
         for i in range(1000):
             cko.add(str(i))

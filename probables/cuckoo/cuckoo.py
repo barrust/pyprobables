@@ -278,12 +278,13 @@ class CuckooFilter:
         """float: The upper bound on the false positive rate of the filter, including expansions
 
         Note:
-            Each table has a bound of `2b / 2^f` (Fan et al. 2014) for bucket size `b` and
-            fingerprint size `f` bits. Every expansion adds a table with a one bit longer
-            fingerprint, so the bounds sum to less than `4b / 2^f` of the first table. Fingerprints
-            stop growing at 32 bits; past that each table adds `2b / 2^32`, and this is the larger
+            Each table has a bound of `2b / (2^f - 1)` (Fan et al. 2014) for bucket size `b` and
+            fingerprint size `f` bits; 0 marks an empty slot, so there are `2^f - 1` fingerprints. Every
+            expansion adds a table with a one bit longer fingerprint, so the bounds sum to at most
+            `4b / (2^f - 1)` of the first table. Fingerprints stop growing at 32 bits; past that each
+            table adds `2b / (2^32 - 1)`, and this is the larger
             of the rate the filter was created with and the sum of the tables' bounds."""
-        bound = sum(2 * self.bucket_size / 2**layer.fingerprint_bits for layer in self._layers)
+        bound = sum(2 * self.bucket_size / (2**layer.fingerprint_bits - 1) for layer in self._layers)
         return min(1.0, max(self._error_rate, bound))
 
     @property
@@ -505,14 +506,14 @@ class CuckooFilter:
 
     def _calc_error_rate(self, bits: int) -> float:
         """float: the bound on the false positive rate of all tables for a first table of `bits` bits"""
-        return min(1.0, 4 * self.bucket_size / 2**bits)
+        return min(1.0, 4 * self.bucket_size / (2**bits - 1))
 
     def _fingerprint_bits_for(self, error_rate: float) -> int:
         """int: the fingerprint bits of the first table needed for `error_rate`"""
         if not isinstance(error_rate, Number) or not 0 < error_rate < 1:  # type: ignore
             msg = f"{self.__class__.__name__}: error_rate must be between 0 and 1"
             raise InitializationError(msg)
-        bits = max(1, math.ceil(math.log2(4 * self.bucket_size / error_rate)))
+        bits = max(1, math.ceil(math.log2(4 * self.bucket_size / error_rate + 1)))
         if bits > MAX_FINGERPRINT_BITS:
             min_rate = self._calc_error_rate(MAX_FINGERPRINT_BITS)
             msg = (
