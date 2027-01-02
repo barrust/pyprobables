@@ -222,7 +222,7 @@ class CountMinSketch:
         return "min"
 
     @query_type.setter
-    def query_type(self, val: str):
+    def query_type(self, val: str | None):
         """set to min query Options='min', 'mean', 'mean-min'
         other values are set to min
         setting to mean is converting to a Count-Mean Sketch
