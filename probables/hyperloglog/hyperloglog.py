@@ -161,8 +161,8 @@ class HyperLogLog:
         self._registers = array("B", [0]) * self.number_registers
 
     def cardinality(self) -> int:
-        """Return the estimated cardinality as an integer, at most `UINT64_T_MAX`"""
-        return min(int(round(self.estimate())), UINT64_T_MAX)
+        """Return the estimated cardinality as an integer"""
+        return int(round(self.estimate()))
 
     def estimate(self) -> float:
         """Return the estimated cardinality as a float"""

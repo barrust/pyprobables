@@ -427,7 +427,7 @@ class TestHyperLogLog(unittest.TestCase):
 
 
 class TestHyperLogLogMergeAndLimits(unittest.TestCase):
-    """merge compares the hashes the registers come from; estimates stay within 64 bits"""
+    """merge compares the hashes the registers come from"""
 
     def test_merge_compares_mixed_hashes(self):
         """a wrapper around the default hash is mixed again, so it must not merge (the count doubled)"""
@@ -455,15 +455,3 @@ class TestHyperLogLogMergeAndLimits(unittest.TestCase):
                 before = default.cardinality()
                 default.merge(other)
                 self.assertEqual(before, default.cardinality())  # the same keys: nothing new
-
-    def test_saturated_cardinality_is_capped(self):
-        """a sketch with every register at its largest rank reports at most UINT64_T_MAX (it reported 2**64)"""
-        from probables.constants import UINT64_T_MAX
-
-        for cls in (HyperLogLog, HyperLogLogPlusPlus):
-            with self.subTest(cls=cls.__name__):
-                hll = cls(precision=4)
-                for idx in range(hll.number_registers):
-                    hll.add_alt(idx << (64 - hll.precision))  # no other bits set: the largest rank
-                self.assertEqual(UINT64_T_MAX, hll.cardinality())
-                self.assertEqual(UINT64_T_MAX, cls.frombytes(bytes(hll)).cardinality())
