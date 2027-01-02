@@ -246,7 +246,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
 
     def test_c_cuckoo_filter_export(self):
         """test exporting a counting cuckoo filter"""
-        md5sum = "03561983056a37c72e57e10e4776eec0"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cck", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
             for i in range(100):
@@ -258,7 +258,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
 
     def test_c_cuckoo_filter_bytes(self):
         """test exporting a counting cuckoo filter"""
-        md5sum = "03561983056a37c72e57e10e4776eec0"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
         for i in range(100):
             cko.add(str(i))
@@ -301,7 +301,7 @@ class TestCountingCuckooFilter(unittest.TestCase):
 
     def test_c_cuckoo_filter_load(self):
         """test loading a saved counting cuckoo filter"""
-        md5sum = "03561983056a37c72e57e10e4776eec0"
+        md5sum = "792f853f0a3a5d436737967d1ce5fab1"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cck", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter(capacity=1000, bucket_size=2, auto_expand=False)
             for i in range(100):
@@ -421,7 +421,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_c_cuckoo_filter_er_export(self):
         """test exporting a cuckoo filter"""
-        md5sum = "fd39f2945b7a23e6a87cf552b4f32e5f"
+        md5sum = "da2104df57ba91dc07ba9501cb3b6555"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -432,7 +432,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_c_cuckoo_filter_load(self):
         """test loading a saved cuckoo filter"""
-        md5sum = "48662836c34af58e6aed57b3df5cf684"
+        md5sum = "3b80aec7d5851eff696135c13b544723"
         with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
             cko = CountingCuckooFilter.init_error_rate(0.00001)
             for i in range(1000):
@@ -459,7 +459,7 @@ class TestCuckooFilterErrorRate(unittest.TestCase):
 
     def test_c_cuckoo_filter_er_bytes(self):
         """test exporting a cuckoo filter to bytes"""
-        md5sum = "fd39f2945b7a23e6a87cf552b4f32e5f"
+        md5sum = "da2104df57ba91dc07ba9501cb3b6555"
         cko = CountingCuckooFilter.init_error_rate(0.00001)
         for i in range(1000):
             cko.add(str(i))

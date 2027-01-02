@@ -294,10 +294,11 @@ class TestCuckooLayers(unittest.TestCase):
             self.assertTrue(cko.check(key))
 
     def test_expansion_rate_validation(self):
-        """expansion rate must be a whole number greater than 1"""
-        for rate in (1, 1.5, 0, True, float("inf"), float("nan"), "2"):
+        """expansion rate must be a whole number between 2 and 16"""
+        for rate in (1, 1.5, 0, True, float("inf"), float("nan"), "2", 17):
             self.assertRaises(InitializationError, CuckooFilter, expansion_rate=rate)
         self.assertEqual(3, CuckooFilter(expansion_rate=3.0).expansion_rate)
+        self.assertEqual(16, CuckooFilter(expansion_rate=16).expansion_rate)
         cko = CuckooFilter()
         with self.assertRaises(ValueError):
             cko.expansion_rate = 0
@@ -414,9 +415,32 @@ class TestCuckooExport(unittest.TestCase):
         self.assertRaises(InitializationError, CuckooFilter, max_swaps=100_001)
         self.assertEqual(100_000, CuckooFilter(capacity=10, max_swaps=100_000).max_swaps)
         header = list(CuckooFilter._HEADER.unpack_from(bytes(CuckooFilter(capacity=10))))
-        header[4] = 0xFFFFFFFF  # max_swaps
+        header[5] = 0xFFFFFFFF  # max_swaps
         data = CuckooFilter._HEADER.pack(*header) + bytes(CuckooFilter(capacity=10))[CuckooFilter._HEADER.size :]
         self.assertRaises(InitializationError, CuckooFilter.frombytes, data)
+
+    def test_export_keeps_expansion_settings(self):
+        """auto_expand and expansion_rate survive export and import (a reloaded filter always expanded by 2)"""
+        for cls in (CuckooFilter, CountingCuckooFilter):
+            cko = cls.init_error_rate(0.001, capacity=10, auto_expand=False, expansion_rate=4)
+            cko.add("test")
+            loaded = cls.frombytes(bytes(cko))
+            self.assertFalse(loaded.auto_expand)
+            self.assertEqual(4, loaded.expansion_rate)
+            with NamedTemporaryFile(dir=os.getcwd(), suffix=".cko", delete=DELETE_TEMP_FILES) as fobj:
+                cko.export(fobj.name)
+                for loaded in (cls(filepath=fobj.name), cls.load_error_rate(0.001, fobj.name)):
+                    self.assertFalse(loaded.auto_expand)
+                    self.assertEqual(4, loaded.expansion_rate)
+
+    def test_invalid_expansion_settings_in_export(self):
+        """an export with an invalid auto_expand or expansion_rate raises"""
+        data = bytes(CuckooFilter(capacity=10))
+        for index, value in ((3, 2), (6, 1), (6, 0), (6, 17), (6, 0xFFFFFFFF)):  # auto_expand, expansion_rate
+            header = list(CuckooFilter._HEADER.unpack_from(data))
+            header[index] = value
+            bad = CuckooFilter._HEADER.pack(*header) + data[CuckooFilter._HEADER.size :]
+            self.assertRaises(InitializationError, CuckooFilter.frombytes, bad)
 
     def test_bucket_size_limit(self):
         """bucket_size above the limit raises, from the constructor and from an otherwise valid export"""
@@ -424,7 +448,7 @@ class TestCuckooExport(unittest.TestCase):
         self.assertEqual(1024, CuckooFilter(capacity=2, bucket_size=1024).bucket_size)
         data = bytes(CuckooFilter(capacity=2, bucket_size=1024, finger_size=1))
         header = list(CuckooFilter._HEADER.unpack_from(data))
-        header[3] = 2048  # bucket_size: one table of 1 bucket x 2048 slots has the same size as 2 x 1024
+        header[4] = 2048  # bucket_size: one table of 1 bucket x 2048 slots has the same size as 2 x 1024
         layer_header = CuckooFilter._LAYER_HEADER.pack(1, 8)
         tables = data[CuckooFilter._HEADER.size + CuckooFilter._LAYER_HEADER.size :]
         self.assertRaises(

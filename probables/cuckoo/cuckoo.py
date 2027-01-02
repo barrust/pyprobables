@@ -23,6 +23,8 @@ from probables.utilities import BytesLike, is_valid_file, resolve_path
 # add() from running for minutes, including with values read from an untrusted export
 MAX_SWAPS = 100_000
 MAX_BUCKET_SIZE = 1024
+# each expansion allocates (rate - 1) times the current tables; a crafted export must not multiply that far
+MAX_EXPANSION_RATE = 16
 
 
 class CuckooFilter:
@@ -37,10 +39,11 @@ class CuckooFilter:
         capacity (int): The number of bins
         bucket_size (int): The number of buckets per bin; between 1 and 1,024
         max_swaps (int): The number of cuckoo swaps before stopping; between 1 and 100,000
-        expansion_rate (int): The rate at which to expand; an integer greater than 1
+        expansion_rate (int): The rate at which to expand; an integer between 2 and 16
         auto_expand (bool): If the filter should automatically expand
         finger_size (int): The size of the fingerprint to use in bytes (between 1 and 4)
-        filepath (str): The path to the file to load or None if no file
+        filepath (str): The path to the file to load or None if no file; the file's `bucket_size`, \
+            `max_swaps`, `expansion_rate` and `auto_expand` are used
         hash_function (function): Hashing strategy function to use `hf(key, seed)`, called with seed 0; \
             it must return a 64 bit hash, like the default. The fingerprint and both buckets come from this \
             one value, so \
@@ -71,8 +74,9 @@ class CuckooFilter:
         "_seed",
     )
 
-    # header: magic, format version, counting, bucket_size, max_swaps, error_rate, number of layers, seed
-    _HEADER = Struct("<4sBBIIdIQ")
+    # header: magic, format version, counting, auto_expand, bucket_size, max_swaps, expansion_rate, error_rate,
+    # number of layers, seed
+    _HEADER = Struct("<4sBBBIIIdIQ")
     _LAYER_HEADER = Struct("<QB")  # capacity, fingerprint bits
     _MAGIC = b"PCKF"
     _VERSION = 1
@@ -265,7 +269,7 @@ class CuckooFilter:
         """int: The rate at expansion when the filter grows
 
         Raises:
-            ValueError: If set to anything but a whole number greater than 1"""
+            ValueError: If set to anything but a whole number between 2 and 16"""
         return self.__expansion_rate
 
     @expansion_rate.setter
@@ -392,8 +396,10 @@ class CuckooFilter:
                 self._MAGIC,
                 self._VERSION,
                 int(self._counting),
+                int(self.auto_expand),
                 self.bucket_size,
                 self.max_swaps,
+                self.expansion_rate,
                 self._error_rate,
                 len(self._layers),
                 self._seed,
@@ -454,9 +460,9 @@ class CuckooFilter:
             or not isinstance(val, int | float)
             or not math.isfinite(val)
             or val != int(val)
-            or val < 2
+            or not 2 <= val <= MAX_EXPANSION_RATE
         ):
-            msg = f"{self.__class__.__name__}: expansion rate must be an integer greater than 1"
+            msg = f"{self.__class__.__name__}: expansion rate must be an integer between 2 and {MAX_EXPANSION_RATE}"
             raise error(msg)
         return int(val)
 
@@ -538,13 +544,15 @@ class CuckooFilter:
 
         Raises:
             ValueError: If the header is not valid for this filter type"""
-        _, version, counting, bucket_size, max_swaps, error_rate, num_layers, _ = header
+        _, version, counting, auto_expand, bucket_size, max_swaps, expansion_rate, error_rate, num_layers, _ = header
         if version != self._VERSION:
             raise ValueError(f"unsupported format version {version}")
         if counting != int(self._counting):
             kind = "a counting" if counting else "a non-counting"
             raise ValueError(f"the data is {kind} cuckoo filter")
         if not 1 <= bucket_size <= MAX_BUCKET_SIZE or not 1 <= max_swaps <= MAX_SWAPS:
+            raise ValueError("invalid header")
+        if auto_expand not in (0, 1) or not 2 <= expansion_rate <= MAX_EXPANSION_RATE:
             raise ValueError("invalid header")
         if num_layers < 1 or not 0 < error_rate <= 1:
             raise ValueError("invalid header")
@@ -591,7 +599,7 @@ class CuckooFilter:
                 "0.8.0 use an incompatible layout and must be rebuilt from the original elements"
             )
             raise InitializationError(msg)
-        bucket_size, max_swaps, error_rate, num_layers, seed = header[3:]
+        auto_expand, bucket_size, max_swaps, expansion_rate, error_rate, num_layers, seed = header[3:]
         try:
             self._check_header(header)
             self._bucket_size = bucket_size
@@ -600,6 +608,8 @@ class CuckooFilter:
             msg = f"{name}: invalid cuckoo filter data: {ex}"
             raise InitializationError(msg) from ex
         self.__max_cuckoo_swaps = max_swaps
+        self.__expansion_rate = expansion_rate
+        self.__auto_expand = bool(auto_expand)
         self._error_rate = error_rate
         self._seed = seed
         self._layers = layers
