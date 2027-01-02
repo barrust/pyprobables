@@ -198,6 +198,10 @@ class BloomFilter:
             msg = f"{self.__class__.__name__}: elements_added must be an integer from 0 to {UINT64_T_MAX}"
             raise ValueError(msg)
         self._els_added = operator.index(val)
+        self._elements_added_changed()
+
+    def _elements_added_changed(self) -> None:
+        """called after `elements_added` is set; the on disk Bloom Filter writes it to its file"""
 
     @property
     def is_on_disk(self) -> bool:
@@ -735,13 +739,8 @@ class BloomFilterOnDisk(BloomFilter):
         super().add_alt(hashes)
         self.__write_elements_added()
 
-    @BloomFilter.elements_added.setter  # type: ignore[attr-defined]
-    def elements_added(self, val: int):
-        """set the els added, and write it to the file, as `add` does
-
-        Raises:
-            ValueError: If `val` is not an integer from 0 to UINT64_T_MAX, which the export could not store"""
-        BloomFilter.elements_added.fset(self, val)  # type: ignore[attr-defined]
+    def _elements_added_changed(self) -> None:
+        """write a new `elements_added` to the file, as `add` does"""
         self.__write_elements_added()
 
     def clear(self) -> None:
