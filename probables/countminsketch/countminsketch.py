@@ -764,7 +764,7 @@ class StreamThreshold(CountMinSketch):
             `meets_threshold` is empty and fills again as elements are added or removed, and \
             `threshold` must be given again"""
 
-    __slots__ = ["__threshold", "__meets_threshold", "__tracked_hashes"]
+    __slots__ = ["__threshold", "__meets_threshold"]
 
     def __init__(
         self,
@@ -781,7 +781,6 @@ class StreamThreshold(CountMinSketch):
         super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
-        self.__tracked_hashes: dict[str, list[int]] = {}  # to recheck a tracked key when others are removed
 
     @classmethod
     def frombytes(  # type: ignore
@@ -812,10 +811,13 @@ class StreamThreshold(CountMinSketch):
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that meet the required threshold (with value)
+        """dict: Those keys that met the required threshold, with their count, when they were last added or removed
 
         Note:
-            Not settable; a copy, so changing it does not change the sketch"""
+            Not settable; a copy, so changing it does not change the sketch
+        Note:
+            A snapshot: other keys that share a key's bins can change its estimate later, in either direction,
+            without updating it here. Use `check(key)` for the current estimate"""
         return dict(self.__meets_threshold)
 
     @property
@@ -827,7 +829,6 @@ class StreamThreshold(CountMinSketch):
         """Clear out the stream threshold!"""
         super().clear()
         self.__meets_threshold = {}
-        self.__tracked_hashes = {}
 
     def add(self, key: str, num_els: int = 1) -> int:  # type: ignore
         """Add the element for key into the data structure
@@ -857,7 +858,6 @@ class StreamThreshold(CountMinSketch):
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
             self.__meets_threshold[key] = res
-            self.__tracked_hashes[key] = list(hashes)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore
@@ -888,18 +888,8 @@ class StreamThreshold(CountMinSketch):
         res = super().remove_alt(hashes, num_els)
         if res < self.__threshold:
             self.__meets_threshold.pop(key, None)
-            self.__tracked_hashes.pop(key, None)
         else:
             self.__meets_threshold[key] = res
-            self.__tracked_hashes[key] = list(hashes)
-        # keys that share bins with `key` may have dropped too
-        for tracked in [k for k in self.__meets_threshold if k != key]:
-            count = self.check_alt(self.__tracked_hashes[tracked])
-            if count < self.__threshold:
-                del self.__meets_threshold[tracked]
-                del self.__tracked_hashes[tracked]
-            else:
-                self.__meets_threshold[tracked] = count
         return res
 
     def join(self, second: "StreamThreshold"):  # type: ignore

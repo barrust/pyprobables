@@ -1105,38 +1105,6 @@ class TestHashCount(unittest.TestCase):
         self.assertEqual(cms.check("a"), 5)
 
 
-class TestStreamThresholdSharedBins(unittest.TestCase):
-    """removing a key rechecks the other tracked keys, which can share its bins"""
-
-    @staticmethod
-    def _sketch(threshold):
-        def same_bins(key, depth=1):  # every key uses the same bins
-            return [0] * depth
-
-        return StreamThreshold(threshold=threshold, width=10, depth=3, hash_function=same_bins)
-
-    def test_remove_drops_other_keys_below_threshold(self):
-        """a tracked key whose shared bins drop below the threshold is no longer tracked (it stayed)"""
-        st = self._sketch(10)
-        st.add("a", 6)
-        st.add("b", 5)  # the bins hold 11
-        st.add("a", 1)  # 12: both tracked
-        self.assertEqual({"a": 12, "b": 11}, st.meets_threshold)
-        st.remove("b", 5)  # the bins hold 7
-        self.assertEqual({}, st.meets_threshold)
-
-    def test_remove_updates_other_keys(self):
-        """the other tracked keys get their new estimate (they kept the old one)"""
-        st = self._sketch(5)
-        st.add("a", 6)
-        st.add("b", 5)
-        st.add("a", 1)
-        st.remove("b", 5)
-        self.assertEqual({"a": 7, "b": 7}, st.meets_threshold)
-        st.clear()
-        self.assertEqual({}, st.meets_threshold)
-
-
 class TestStreamThresholdValidation(unittest.TestCase):
     def test_threshold_must_be_an_integer(self):
         """a threshold that is not an integer is rejected up front (it failed on the first add)"""
