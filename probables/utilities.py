@@ -62,10 +62,12 @@ def is_hex_string(hex_string: str | None) -> bool:
 
 
 def is_valid_file(filepath: str | Path | None) -> bool:
-    """check if the passed filepath exists"""
+    """bool: True if `filepath` is a regular file that is not empty; no export is empty, and a directory
+    cannot be loaded"""
     if filepath is None:
         return False
-    return Path(filepath).expanduser().exists()
+    path = Path(filepath).expanduser()
+    return path.is_file() and path.stat().st_size > 0
 
 
 def resolve_path(filepath: str | Path) -> Path:
@@ -88,7 +90,11 @@ class MMap:
     def __init__(self, path: Path | str):
         self.__p = Path(path)
         self.__f = self.path.open("rb")  # noqa: SIM115
-        self.__m = mmap.mmap(self.__f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            self.__m = mmap.mmap(self.__f.fileno(), 0, access=mmap.ACCESS_READ)
+        except (OSError, ValueError):  # e.g. an empty file; do not leave the file open
+            self.__f.close()
+            raise
         self._closed = False
 
     def __enter__(self) -> mmap.mmap:

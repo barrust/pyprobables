@@ -10,6 +10,7 @@
 * Fix: infinite or NaN sizes and error rates raise `InitializationError` in the Bloom filters, Count-Min Sketches and cuckoo filters; they raised `OverflowError` or `ValueError`, and a Count-Min Sketch with an infinite `error_rate` was built with a width of 0
 * Fix: `RotatingBloomFilter` requires a `max_queue_size` of at least 1; since 0.7.4 trims the queue to it, 0 or less dropped every Bloom Filter and `add` raised `IndexError` (0.7.3 treated 0 as 1)
 * Fix: `Bitarray.from_bytes` raises `ValueError` for data that is not a bitarray, before allocating; a crafted size made 9 bytes allocate 1 GiB, and a short or mismatched input raised `struct.error` or built a broken object
+* Fix: an empty file or a directory as `filepath` is treated like a missing file; it raised `ValueError` or `IsADirectoryError` from the memory map and left the file open
 
 ### Version 0.7.4
 
