@@ -1,6 +1,6 @@
 # PyProbables Changelog
 
-### Unreleased
+### Version 0.7.5
 
 * Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
 * Fix: `QuotientFilter.merge` checks that the new elements fit before adding any, so a failed merge leaves the filter unchanged (it was partly merged), and `resize()` ends at the quotient asked for (a shrink with `auto_expand` expanded again)
