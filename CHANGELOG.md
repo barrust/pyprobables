@@ -17,6 +17,7 @@
 * Count-Min Sketch `query_type` accepts only `'min'`, `'mean'` and `'mean-min'`
 * Negative counts raise in `HeavyHitters.add` and `CountingBloomFilter.add`/`remove`
 * `estimate_elements()` returns `UINT64_T_MAX` instead of -1 when every bit is set
+* Functions wrapped with `hash_with_depth_bytes` or `hash_with_depth_int` (including `default_md5` and `default_sha256`) encode text like the other hashes, so a lone surrogate no longer raises; they raise `ValueError` for a negative depth and return no hashes for a depth of 0
 * `QuotientFilter.num_elements` is removed; use `len()`
 * `QuotientFilter.remove()` returns whether the element was removed (was `None`)
 * `QuotientFilter.merge` and `CountingQuotientFilter.merge` raise `SimilarityError` when the hash functions differ, like the other structures (was `QuotientFilterError`)

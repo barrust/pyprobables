@@ -239,6 +239,22 @@ class TestHashes(unittest.TestCase):
         with mock.patch("probables.hashes.unpack", big_endian_unpack):
             self.assertEqual(default_sha256("this is a test", 2), expected)
 
+    def test_decorated_hashes_match_other_hashes(self):
+        """digest-based hashes encode text and check depth like default_fnv_1a and default_blake2b"""
+        for func in (default_md5, default_sha256):
+            self.assertEqual(func("\udcff", 2), func(b"\xed\xb3\xbf", 2))  # lone surrogate, as in fnv_1a
+            self.assertEqual(func("é", 2), func("é".encode(), 2))
+            self.assertEqual([], func("test", 0))
+            self.assertRaises(ValueError, lambda f=func: f("test", -1))
+
+        @hash_with_depth_int
+        def int_hash(key, depth=1):
+            return fnv_1a(key, depth)
+
+        self.assertEqual([], int_hash("test", 0))  # returned one hash
+        self.assertEqual(1, len(int_hash("test", 1)))
+        self.assertRaises(ValueError, lambda: int_hash("test", -1))
+
     def test_hash_ints_decorator(self):
         """test making int hashing strategy with decorator"""
         results = [
