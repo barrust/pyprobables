@@ -758,7 +758,7 @@ class StreamThreshold(CountMinSketch):
             `meets_threshold` is empty and fills again as elements are added or removed, and \
             `threshold` must be given again"""
 
-    __slots__ = ["__threshold", "__meets_threshold"]
+    __slots__ = ["__threshold", "__meets_threshold", "__tracked_hashes"]
 
     def __init__(
         self,
@@ -775,6 +775,7 @@ class StreamThreshold(CountMinSketch):
         super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
         self.__threshold = threshold
         self.__meets_threshold = {}  # type: ignore
+        self.__tracked_hashes: dict[str, list[int]] = {}  # to recheck a tracked key when others are removed
 
     @classmethod
     def frombytes(  # type: ignore
@@ -819,6 +820,7 @@ class StreamThreshold(CountMinSketch):
         """Clear out the stream threshold!"""
         super().clear()
         self.__meets_threshold = {}
+        self.__tracked_hashes = {}
 
     def add(self, key: str, num_els: int = 1) -> int:  # type: ignore
         """Add the element for key into the data structure
@@ -848,6 +850,7 @@ class StreamThreshold(CountMinSketch):
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
             self.__meets_threshold[key] = res
+            self.__tracked_hashes[key] = list(hashes)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore
@@ -878,8 +881,18 @@ class StreamThreshold(CountMinSketch):
         res = super().remove_alt(hashes, num_els)
         if res < self.__threshold:
             self.__meets_threshold.pop(key, None)
+            self.__tracked_hashes.pop(key, None)
         else:
             self.__meets_threshold[key] = res
+            self.__tracked_hashes[key] = list(hashes)
+        # keys that share bins with `key` may have dropped too
+        for tracked in [k for k in self.__meets_threshold if k != key]:
+            count = self.check_alt(self.__tracked_hashes[tracked])
+            if count < self.__threshold:
+                del self.__meets_threshold[tracked]
+                del self.__tracked_hashes[tracked]
+            else:
+                self.__meets_threshold[tracked] = count
         return res
 
     def join(self, second: "StreamThreshold"):  # type: ignore

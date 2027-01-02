@@ -5,6 +5,7 @@
 * Add `hashes.default_blake2b`, a BLAKE2b hash for Bloom filters and Count-Min Sketches
 * Fix: `QuotientFilter.merge` checks that the new elements fit before adding any, so a failed merge leaves the filter unchanged (it was partly merged), and `resize()` ends at the quotient asked for (a shrink with `auto_expand` expanded again)
 * Fix: `BloomFilterOnDisk`: setting `elements_added` writes it to the file, as `add` does, so `bytes()` and the file are current
+* Fix: `StreamThreshold.remove` rechecks the other tracked keys, which can share bins with the removed one; they kept their old counts, even below the threshold
 
 ### Version 0.7.4
 
