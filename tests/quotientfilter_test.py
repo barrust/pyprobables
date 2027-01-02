@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import QuotientFilterError, SimilarityError
 
 this_dir = Path(__file__).parent
 sys.path.insert(0, str(this_dir))
@@ -261,7 +261,7 @@ class TestQuotientFilter(unittest.TestCase):
         qq = QuotientFilter(quotient=8, hash_function=useless_hash)
         qq.add("999")
 
-        self.assertRaises(QuotientFilterError, lambda: fq.merge(qq))
+        self.assertRaises(SimilarityError, lambda: fq.merge(qq))
 
     def test_qf_remove_missing_elm(self):
         """test removing a missing element"""

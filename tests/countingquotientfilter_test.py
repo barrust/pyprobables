@@ -13,7 +13,7 @@ sys.path.insert(0, str(this_dir))
 sys.path.insert(0, str(this_dir.parent))
 
 from probables import CountingQuotientFilter, QuotientFilter  # noqa: E402
-from probables.exceptions import QuotientFilterError  # noqa: E402
+from probables.exceptions import QuotientFilterError, SimilarityError  # noqa: E402
 from probables.hashes import fnv_1a, fnv_1a_32, hll_hash64  # noqa: E402
 from probables.quotientfilter.countingquotientfilter import (  # noqa: E402
     _decode_run,
@@ -288,7 +288,7 @@ class TestCountingQuotientFilter(unittest.TestCase):
         self.assertEqual(len(second), 7)  # unchanged
 
         other_hash = CountingQuotientFilter(quotient=8, hash_function=fnv_1a_32)
-        self.assertRaises(QuotientFilterError, lambda: first.merge(other_hash))
+        self.assertRaises(SimilarityError, lambda: first.merge(other_hash))
 
         first.merge(first)  # merging a filter into itself doubles its counts
         self.assertEqual((first.check("a"), first.check("b"), first.check("c")), (10, 2, 10))

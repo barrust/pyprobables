@@ -11,7 +11,7 @@ import copy
 from array import array
 from collections.abc import Iterator
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import QuotientFilterError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.quotientfilter.quotientfilter import _check_quotient, _remainder_storage
 from probables.utilities import Bitarray
@@ -436,14 +436,15 @@ class CountingQuotientFilter:
             second (CountingQuotientFilter): The filter to merge
         Raises:
             TypeError: When `second` is not a CountingQuotientFilter
-            QuotientFilterError: When the hash functions do not match, or the merged elements do not fit and
-                the filter does not expand; the filter is unchanged
+            SimilarityError: When the hash functions do not match
+            QuotientFilterError: When the merged elements do not fit and the filter does not expand; the filter
+                is unchanged
         Note:
             The hashing function between the two filters should match"""
         if not isinstance(second, CountingQuotientFilter):
             raise TypeError("The parameter second must be of type CountingQuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
-            raise QuotientFilterError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
         entries = list(second.hashes())
         state = self.__save_state(copy_arrays=True)
         try:

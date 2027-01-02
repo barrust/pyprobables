@@ -9,7 +9,7 @@ from array import array
 from collections.abc import Iterator
 from typing import TextIO
 
-from probables.exceptions import QuotientFilterError
+from probables.exceptions import QuotientFilterError, SimilarityError
 from probables.hashes import KeyT, SimpleHashT, _fmix64, fnv_1a
 from probables.utilities import Bitarray
 
@@ -317,7 +317,7 @@ class QuotientFilter:
             second (QuotientFilter): The quotient filter to merge
         Raises:
             TypeError: When `second` is not a QuotientFilter
-            QuotientFilterError: When the hash functions do not match
+            SimilarityError: When the hash functions do not match
         Note:
             The hashing function between the two filters should match
         Note:
@@ -325,7 +325,7 @@ class QuotientFilter:
         if not isinstance(second, QuotientFilter):
             raise TypeError("The parameter second must be of type QuotientFilter")
         if self._hash_func("test", 0) != second._hash_func("test", 0):
-            raise QuotientFilterError("Hash functions do not match")
+            raise SimilarityError("Hash functions do not match")
 
         for _h in second.hashes():
             self.add_alt(_h)
