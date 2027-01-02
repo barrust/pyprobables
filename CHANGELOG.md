@@ -10,7 +10,7 @@
 
 ***API changes***
 * Only sizing arguments (and `BloomFilterOnDisk`'s `filepath`) are positional; pass everything else by name, e.g. `BloomFilter(est_elements, false_positive_rate, *, filepath=..., hash_function=...)`
-* A `filepath` that does not exist raises `InitializationError` instead of creating an empty filter or sketch
+* A `filepath` that does not exist, is empty, or is a directory raises `InitializationError` (a missing file created an empty filter or sketch, and an empty file or directory raised `ValueError` or `IsADirectoryError` and left the file open)
 * Bloom filter `est_elements` must be an integer; `ExpandingBloomFilter` and `RotatingBloomFilter` require `est_elements` and `false_positive_rate` unless loading a file
 * `BloomFilterOnDisk` opens an existing file instead of overwriting it, and no longer takes `hex_string`
 * The pre-hashed argument of the `*_alt` methods of HyperLogLog and the quotient filters is named `hash_value`
