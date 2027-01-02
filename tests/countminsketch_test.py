@@ -1132,6 +1132,27 @@ class TestTrackedElementsAreCopies(unittest.TestCase):
         st.meets_threshold.clear()
         self.assertEqual(st.meets_threshold, {"a": 5})
 
+    def test_meets_threshold_reflects_other_keys_add_and_remove(self):
+        """meets_threshold recomputes current estimates after colliding adds and removes"""
+        # width=1 forces all keys to share the same bins
+        st = StreamThreshold(threshold=5, width=1, depth=3)
+        st.add("a", 5)
+        self.assertEqual(st.meets_threshold, {"a": 5})
+
+        # Adding another key raises "a"'s estimate (and records "b" since its estimate is also >= 5)
+        st.add("b", 2)
+        self.assertEqual(st.meets_threshold, {"a": 7, "b": 7})
+
+        # Removing a colliding key lowers both estimates below threshold
+        st.remove("b", 3)
+        self.assertEqual(st.check("a"), 4)
+        self.assertEqual(st.meets_threshold, {})
+
+        # Removing a key that doesn't push itself below threshold still updates recorded keys' counts
+        st.add("c", 2)
+        self.assertEqual(st.check("a"), 6)
+        self.assertEqual(st.meets_threshold, {"a": 6, "c": 6})
+
 
 class TestCountMinSketchLoadValidation(unittest.TestCase):
     def test_cms_frombytes_wrong_size(self):

@@ -780,7 +780,7 @@ class StreamThreshold(CountMinSketch):
             raise InitializationError("StreamThreshold: threshold must be an integer")
         super().__init__(width, depth, confidence, error_rate, filepath, hash_function)
         self.__threshold = threshold
-        self.__meets_threshold = {}  # type: ignore
+        self.__meets_threshold: set[str] = set()
 
     @classmethod
     def frombytes(  # type: ignore
@@ -806,19 +806,22 @@ class StreamThreshold(CountMinSketch):
         return (
             f"Stream Threshold {msg}\n"
             f"\tThreshold: {self.threshold}\n"
-            f"\tNumber Meeting Threshold: {len(self.__meets_threshold)}"
+            f"\tNumber Meeting Threshold: {len(self.meets_threshold)}"
         )
 
     @property
     def meets_threshold(self) -> dict[str, int]:
-        """dict: Those keys that met the required threshold, with their count, when they were last added or removed
+        """dict: Recorded keys whose current estimate meets or exceeds the threshold, mapped to `check(key)`
 
         Note:
-            Not settable; a copy, so changing it does not change the sketch
-        Note:
-            A snapshot: other keys that share a key's bins can change its estimate later, in either direction,
-            without updating it here. Use `check(key)` for the current estimate"""
-        return dict(self.__meets_threshold)
+            Not settable; a fresh dict is computed on each read, so changing it does not change the sketch"""
+        threshold = self.__threshold
+        result: dict[str, int] = {}
+        for key in self.__meets_threshold:
+            count = self.check(key)
+            if count >= threshold:
+                result[key] = count
+        return result
 
     @property
     def threshold(self) -> int:
@@ -828,7 +831,7 @@ class StreamThreshold(CountMinSketch):
     def clear(self) -> None:
         """Clear out the stream threshold!"""
         super().clear()
-        self.__meets_threshold = {}
+        self.__meets_threshold = set()
 
     def add(self, key: str, num_els: int = 1) -> int:  # type: ignore
         """Add the element for key into the data structure
@@ -847,7 +850,8 @@ class StreamThreshold(CountMinSketch):
 
         Args:
             key (str): The element to add
-            hashes (list): The list of integers representing the key to insert
+            hashes (list): The list of integers representing the key to insert; must match `self.hashes(key)` so \
+                `meets_threshold` recomputes the current estimate accurately
             num_els (int): The number of instances to add
         Returns:
             int: Number of times key has been inserted
@@ -857,7 +861,7 @@ class StreamThreshold(CountMinSketch):
             Override function"""
         res = super().add_alt(hashes, num_els)
         if res >= self.__threshold:
-            self.__meets_threshold[key] = res
+            self.__meets_threshold.add(key)
         return res
 
     def remove(self, key: str, num_els: int = 1) -> int:  # type: ignore
@@ -877,7 +881,8 @@ class StreamThreshold(CountMinSketch):
 
         Args:
             key (str): The key that the hashes represent
-            hashes (list): The hashes representing the element to remove
+            hashes (list): The hashes representing the element to remove; must match `self.hashes(key)` so \
+                `meets_threshold` recomputes the current estimate accurately
             num_els (int): The number of times to remove the element
         Returns:
             int: The number of times the element was likely inserted after the removal
@@ -887,9 +892,9 @@ class StreamThreshold(CountMinSketch):
             Override function"""
         res = super().remove_alt(hashes, num_els)
         if res < self.__threshold:
-            self.__meets_threshold.pop(key, None)
+            self.__meets_threshold.discard(key)
         else:
-            self.__meets_threshold[key] = res
+            self.__meets_threshold.add(key)
         return res
 
     def join(self, second: "StreamThreshold"):  # type: ignore
