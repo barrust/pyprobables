@@ -90,7 +90,10 @@ class HyperLogLog:
             return filepointer.getvalue()
 
     def __len__(self) -> int:
-        """Return the estimated cardinality"""
+        """Return the estimated cardinality
+
+        Note:
+            Python limits `len()` to `sys.maxsize`; use `cardinality()` for larger estimates"""
         return self.cardinality()
 
     @classmethod
